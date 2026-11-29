@@ -628,8 +628,21 @@ app.post("/connect", async function(req, res) {
         const client = new ImapFlow({ host: "imap.gmail.com", port: 993, secure: true, auth: { user: email, pass: password } })
         await client.connect()
         var boxes = await client.list()
+        // Message counts for every folder, fetched CONCURRENTLY (IMAP STATUS —
+        // much lighter than a full SELECT/mailboxOpen) instead of one at a
+        // time. Doing this serially for dozens of labels was the original
+        // cause of "Connect" hanging for a long time; firing them all off
+        // together keeps it fast while still showing a count per label.
+        var counts = await Promise.all(boxes.map(async function(box) {
+            try {
+                var status = await client.status(box.path, { messages: true })
+                return status.messages || 0
+            } catch (e) {
+                return null // e.g. a \Noselect folder that can't be STATUS'd
+            }
+        }))
         await client.logout()
-        var labels = boxes.map(function(box) { return { name: box.path, count: null } })
+        var labels = boxes.map(function(box, i) { return { name: box.path, count: counts[i] } })
         res.render("karimrach", { labels, error: null, email, password, navItems: NAV_ITEMS, activeNav: "extract" })
     } catch (err) {
         res.render("karimrach", { labels: [], error: "Connection Failed", email, password, navItems: NAV_ITEMS, activeNav: "extract" })
