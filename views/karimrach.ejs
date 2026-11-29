@@ -895,8 +895,8 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
             <select name="label" id="labelSelect" class="f-input">
               <% if (labels.length > 0) { %>
                 <% labels.forEach(function(label) { %>
-                  <option value="<%= label.name %>">
-                    <%= label.name %>
+                  <option value="<%= label.name %>" data-count="<%= label.count === null ? '' : label.count %>">
+                    <%= label.name %><% if (label.count !== null) { %> (<%= label.count %>)<% } %>
                   </option>
                 <% }) %>
               <% } else { %>
@@ -1356,6 +1356,14 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
   let countFetchToken = 0; // guards against a slow earlier fetch overwriting a newer one
   async function updateCount() {
     if (!labelSel || !labelSel.value) return;
+    // The count for every label was already fetched (concurrently) at
+    // Connect time and is sitting right there on the selected <option> — use
+    // it instantly instead of making a fresh round-trip for one we already have.
+    const preCount = labelSel.options[labelSel.selectedIndex]?.getAttribute('data-count');
+    if (preCount !== null && preCount !== '') {
+      labelCnt.innerHTML = '<i class="bi bi-envelope-fill" style="font-size:10px;"></i> <span>' + preCount + ' emails in folder</span>';
+      return;
+    }
     const myToken = ++countFetchToken;
     labelCnt.innerHTML = '<i class="bi bi-envelope-fill" style="font-size:10px;"></i> <span>Loading count…</span>';
     try {
