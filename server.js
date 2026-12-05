@@ -353,18 +353,20 @@ async function getRawBody(raw) {
     return bodyParts.join("\n")
 }
 
+// Extracts ONLY the CSS rules (the content inside every <style> block,
+// concatenated) — no surrounding HTML tags or text. If includeDoctype is
+// checked and the source has a <!DOCTYPE> declaration, that line is
+// prepended on its own, ahead of the CSS.
 function extractCssOnly(html, includeDoctype) {
     if (!html) return ""
-    var docMatch = html.match(/<!DOCTYPE[\s\S]*?>/i)
-    if (!docMatch) return ""
-    var docStartIdx = html.indexOf(docMatch[0])
-    var docEndIdx = docStartIdx + docMatch[0].length
-    var startIdx = includeDoctype ? docStartIdx : docEndIdx
-    var styleCloses = [...html.matchAll(/<\/style\s*>/gi)]
-    if (!styleCloses.length) return ""
-    var lastClose = styleCloses[styleCloses.length - 1]
-    var endIdx = lastClose.index + lastClose[0].length
-    return html.slice(startIdx, endIdx).trim()
+    var matches = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)]
+    if (!matches.length) return ""
+    var css = matches.map(function(m) { return m[1].trim() }).filter(Boolean).join("\n\n")
+    if (includeDoctype) {
+        var docMatch = html.match(/<!DOCTYPE[\s\S]*?>/i)
+        if (docMatch) css = docMatch[0] + "\n\n" + css
+    }
+    return css.trim()
 }
 
 function extractCleanCss(html) {
