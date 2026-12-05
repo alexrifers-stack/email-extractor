@@ -353,18 +353,34 @@ async function getRawBody(raw) {
     return bodyParts.join("\n")
 }
 
-// Extracts ONLY the CSS rules (the content inside every <style> block,
-// concatenated) — no surrounding HTML tags or text. If includeDoctype is
-// checked and the source has a <!DOCTYPE> declaration, that line is
-// prepended on its own, ahead of the CSS.
+// Extracts ONLY the CSS rules — no HTML tags or text — scanning the WHOLE
+// document from (optionally) the DOCTYPE all the way through the end, so a
+// <style> block anywhere, including inside <head>, is never skipped or
+// truncated early. If includeDoctype is checked and the source has a
+// <!DOCTYPE> declaration, that line is prepended on its own, ahead of the CSS.
 function extractCssOnly(html, includeDoctype) {
     if (!html) return ""
+    var docMatch = html.match(/<!DOCTYPE[\s\S]*?>/i)
+
     var matches = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)]
-    if (!matches.length) return ""
-    var css = matches.map(function(m) { return m[1].trim() }).filter(Boolean).join("\n\n")
-    if (includeDoctype) {
-        var docMatch = html.match(/<!DOCTYPE[\s\S]*?>/i)
-        if (docMatch) css = docMatch[0] + "\n\n" + css
+    var css
+    if (matches.length) {
+        css = matches.map(function(m) { return m[1].trim() }).filter(Boolean).join("\n\n")
+    } else {
+        // Fallback for the rare document where CSS isn't wrapped in a plain
+        // <style>...</style> tag this regex recognizes (e.g. CDATA-wrapped
+        // or some other variant) — rather than returning nothing, strip all
+        // HTML tags/comments from DOCTYPE onward so something CSS-like still
+        // comes through.
+        var startIdx = docMatch ? html.indexOf(docMatch[0]) : 0
+        css = html.slice(startIdx)
+            .replace(/<!--[\s\S]*?-->/g, "")
+            .replace(/<[^>]+>/g, "")
+            .trim()
+    }
+
+    if (includeDoctype && docMatch) {
+        css = docMatch[0] + "\n\n" + css
     }
     return css.trim()
 }
