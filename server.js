@@ -358,22 +358,32 @@ async function getRawBody(raw) {
 // <style> block anywhere, including inside <head>, is never skipped or
 // truncated early. If includeDoctype is checked and the source has a
 // <!DOCTYPE> declaration, that line is prepended on its own, ahead of the CSS.
-// Keeps the FULL markup from <!DOCTYPE> (optional) through the end of the
-// last <style> block, exactly as it appears in the source — DOCTYPE, the
-// opening <html ...> tag with all its namespace attributes, HTML comments,
-// the whole <head> section, everything. This is "CSS + Markup": nothing in
-// that region is stripped out. (For CSS rules only, with no surrounding
-// markup at all, use the separate "CSS Only (Clean)" mode instead.)
+// Keeps the FULL markup from <!DOCTYPE> (optional) through the end of
+// </head>, exactly as it appears in the source — DOCTYPE, the opening
+// <html ...> tag with all its namespace attributes, HTML comments, meta/
+// title/link tags, <style> blocks, everything inside <head>. The cutoff is
+// deliberately the end of </head>, NOT "the last <style> tag anywhere in the
+// document" — many newsletter-style emails put another <style> block deep in
+// the <body> (after all the table layout markup), and stopping there instead
+// would drag that entire body table structure into the output. Falls back to
+// the last <style> close tag only if the document has no <head> at all.
 function extractCssOnly(html, includeDoctype) {
     if (!html) return ""
     var docMatch = html.match(/<!DOCTYPE[\s\S]*?>/i)
     var docStartIdx = docMatch ? html.indexOf(docMatch[0]) : -1
     var docEndIdx = docStartIdx !== -1 ? docStartIdx + docMatch[0].length : 0
     var startIdx = (includeDoctype && docStartIdx !== -1) ? docStartIdx : docEndIdx
-    var styleCloses = [...html.matchAll(/<\/style\s*>/gi)]
-    if (!styleCloses.length) return ""
-    var lastClose = styleCloses[styleCloses.length - 1]
-    var endIdx = lastClose.index + lastClose[0].length
+
+    var endIdx
+    var headCloseMatch = html.match(/<\/head\s*>/i)
+    if (headCloseMatch) {
+        endIdx = headCloseMatch.index + headCloseMatch[0].length
+    } else {
+        var styleCloses = [...html.matchAll(/<\/style\s*>/gi)]
+        if (!styleCloses.length) return ""
+        var lastClose = styleCloses[styleCloses.length - 1]
+        endIdx = lastClose.index + lastClose[0].length
+    }
     return html.slice(startIdx, endIdx).trim()
 }
 
