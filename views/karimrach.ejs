@@ -742,7 +742,11 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
         <div class="panel-body">
           <div class="field">
             <label class="f-label">Email Address</label>
-            <input name="email" class="f-input" type="email" placeholder="you@gmail.com" required value="<%= email || '' %>">
+            <input name="email" id="emailInput" class="f-input" type="email" placeholder="you@gmail.com" required value="<%= email || '' %>">
+            <div class="field-hint" id="providerHint" style="display:none;">
+              <i class="bi bi-info-circle-fill" style="font-size:10px;"></i>
+              <span id="providerHintText"></span>
+            </div>
           </div>
           <div class="field">
             <label class="f-label">App Password</label>
@@ -751,6 +755,10 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
               <span class="eye-btn" onclick="togglePassword()">
                 <i class="bi bi-eye" id="eyeIco"></i>
               </span>
+            </div>
+            <div class="field-hint">
+              <i class="bi bi-info-circle" style="font-size:10px;"></i>
+              <span>Gmail, Yahoo and Outlook/Hotmail all require an app-specific password, not your normal login password.</span>
             </div>
           </div>
           <button type="submit" formaction="/connect" class="btn-connect">
@@ -919,7 +927,7 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
             </div>
             <div class="field-hint" style="margin-top:6px;">
               <i class="bi bi-info-circle-fill" style="font-size:10px;"></i>
-              <span>Only applies to the INBOX label. Everything stays sorted newest → oldest regardless of which categories you include.</span>
+              <span>Gmail only — ignored for Yahoo/Outlook accounts. Only applies to the INBOX label. Everything stays sorted newest → oldest regardless of which categories you include.</span>
             </div>
           </div>
           <div class="params-2col">
@@ -1350,6 +1358,25 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
   }
   newsletterToggle.addEventListener('change', syncNewsletterBox);
   syncNewsletterBox();
+
+  const emailInput      = document.getElementById('emailInput');
+  const providerHint    = document.getElementById('providerHint');
+  const providerHintText = document.getElementById('providerHintText');
+  function detectProvider() {
+    const domain = (emailInput.value.split('@')[1] || '').toLowerCase();
+    var name = null;
+    if (/yahoo|ymail\.com|rocketmail\.com/.test(domain)) name = 'Yahoo';
+    else if (/outlook|hotmail|live\.com|msn\.com|office365/.test(domain)) name = 'Outlook/Hotmail';
+    else if (/gmail|googlemail/.test(domain)) name = 'Gmail';
+    if (name) {
+      providerHintText.textContent = 'Detected: ' + name + ' IMAP server';
+      providerHint.style.display = 'flex';
+    } else {
+      providerHint.style.display = 'none';
+    }
+  }
+  emailInput.addEventListener('input', detectProvider);
+  detectProvider();
 
   const labelSel = document.getElementById('labelSelect');
   const labelCnt = document.getElementById('labelCount');
