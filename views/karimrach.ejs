@@ -1617,7 +1617,12 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
   function applyResultTransform(transformFn) {
     const ta = document.getElementById('resultTextarea');
     if (!ta.value) return;
-    const transformed = transformFn(ta.value);
+    // Split on the __SEP__ separator (however much surrounding whitespace it
+    // has), transform each news item's CSS on its own, then rejoin with the
+    // same separator untouched — so items never get merged together and the
+    // separator itself is never compressed/altered.
+    const items = ta.value.split(/\r?\n?__SEP__\r?\n?/);
+    const transformed = items.map(transformFn).join('\n__SEP__\n');
     ta.value = transformed;
     lastContent = transformed;
     document.getElementById('statSizeVal').textContent = formatBytes(new Blob([transformed]).size);
