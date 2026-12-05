@@ -7,6 +7,23 @@ const path         = require("path")
 
 const app = express()
 
+// ── MULTI-PROVIDER IMAP HOST DETECTION ────────────────────────────────────────
+// Looks at the email address's domain and picks the right IMAP server.
+// Gmail is the default fallback (so existing @gmail.com / Google Workspace
+// addresses keep working exactly as before with no behavior change).
+function getImapHost(email) {
+    var domain = (String(email || "").split("@")[1] || "").toLowerCase()
+    if (domain.indexOf("yahoo") !== -1 || domain.indexOf("ymail.com") !== -1 || domain.indexOf("rocketmail.com") !== -1) {
+        return "imap.mail.yahoo.com"
+    }
+    if (domain.indexOf("outlook") !== -1 || domain.indexOf("hotmail") !== -1 ||
+        domain.indexOf("live.com") !== -1 || domain.indexOf("msn.com") !== -1 ||
+        domain.indexOf("office365") !== -1) {
+        return "outlook.office365.com"
+    }
+    return "imap.gmail.com"
+}
+
 // ── SIDEBAR NAVIGATION ────────────────────────────────────────────────────────
 // Single source of truth for the app's sidebar. Add a new { id, label, href, icon }
 // entry here whenever a new route/tool is introduced, and it will show up in the
@@ -381,14 +398,17 @@ function extractCleanCss(html) {
 // equivalent for a filtered subset.
 //
 // Caller is responsible for releasing the returned lock.
-async function selectRange(client, label, start, limit, categories) {
+async function selectRange(client, label, start, limit, categories, host) {
     var lock = await client.getMailboxLock(label)
     var startNum = parseInt(start)
     var limitNum = parseInt(limit)
     var from = startNum
     var to = startNum + limitNum - 1
 
-    var noFilter = !categories || !categories.length || categories.length >= 5
+    // The category filter uses Gmail's X-GM-RAW search extension, which only
+    // exists on Gmail's IMAP servers — silently ignore it for Yahoo/Outlook
+    // instead of letting the IMAP command fail.
+    var noFilter = !categories || !categories.length || categories.length >= 5 || host !== "imap.gmail.com"
     if (noFilter) {
         var total = (lock.mailbox && lock.mailbox.exists) || client.mailbox.exists || 0
         var selected = []
@@ -416,13 +436,15 @@ async function selectRange(client, label, start, limit, categories) {
 // Finds the account's real Trash folder via the SPECIAL-USE extension
 // (Gmail supports this), rather than assuming the English "[Gmail]/Trash"
 // path, since locale/language settings can rename it.
-async function getTrashPath(client) {
+async function getTrashPath(client, host) {
     try {
         var boxes = await client.list()
         for (var i = 0; i < boxes.length; i++) {
             if (boxes[i].specialUse === '\\Trash') return boxes[i].path
         }
-    } catch (e) { /* fall through to default below */ }
+    } catch (e) { /* fall through to the provider-specific default below */ }
+    if (host === "imap.mail.yahoo.com") return "Trash"
+    if (host === "outlook.office365.com") return "Deleted Items"
     return "[Gmail]/Trash"
 }
 
@@ -431,8 +453,8 @@ async function getTrashPath(client) {
 // label and the message stays in All Mail. So: move it into Trash first
 // (unless it's already there), then flag + expunge it from Trash itself.
 // Returns the number of messages permanently removed.
-async function permanentlyDelete(client, label, lock, selected, useUid) {
-    var trashPath = await getTrashPath(client)
+async function permanentlyDelete(client, label, lock, selected, useUid, host) {
+    var trashPath = await getTrashPath(client, host)
 
     // The IMAP UIDPLUS extension only guarantees a COPYUID mapping back for a
     // *UID* MOVE — a plain sequence-number MOVE (what the fast path's
@@ -489,9 +511,10 @@ async function runExtraction(req, res) {
         if (req.body.category) {
             categories = Array.isArray(req.body.category) ? req.body.category : [req.body.category]
         }
-        const client = new ImapFlow({ host: "imap.gmail.com", port: 993, secure: true, auth: { user: email, pass: password } })
+        const host = getImapHost(email)
+        const client = new ImapFlow({ host: host, port: 993, secure: true, auth: { user: email, pass: password } })
         await client.connect()
-        var range = await selectRange(client, label, start, limit, categories)
+        var range = await selectRange(client, label, start, limit, categories, host)
         var lock = range.lock
         var selected = range.selected
         var useUid = range.uid
@@ -501,7 +524,7 @@ async function runExtraction(req, res) {
         // Delete Emails mode: skip fetching/parsing entirely, just permanently
         // purge the range (moved to Trash first, then expunged from Trash).
         if (mode === "delete") {
-            var deletedCount = await permanentlyDelete(client, label, lock, selected, useUid)
+            var deletedCount = await permanentlyDelete(client, label, lock, selected, useUid, host)
             await client.logout()
             res.setHeader("Content-Type", "text/plain; charset=utf-8")
             res.send("✅ Permanently deleted " + deletedCount + " email(s), including purging from Trash.")
@@ -625,7 +648,7 @@ app.get("/", function(req, res) {
 app.post("/connect", async function(req, res) {
     const { email, password } = req.body
     try {
-        const client = new ImapFlow({ host: "imap.gmail.com", port: 993, secure: true, auth: { user: email, pass: password } })
+        const client = new ImapFlow({ host: getImapHost(email), port: 993, secure: true, auth: { user: email, pass: password } })
         await client.connect()
         var boxes = await client.list()
         // Message counts for every folder, fetched CONCURRENTLY (IMAP STATUS —
@@ -653,7 +676,7 @@ app.post("/connect", async function(req, res) {
 // not a full SELECT) — called by the UI whenever the label dropdown changes.
 app.post("/label-count", async function(req, res) {
     const { email, password, label } = req.body
-    const client = new ImapFlow({ host: "imap.gmail.com", port: 993, secure: true, auth: { user: email, pass: password } })
+    const client = new ImapFlow({ host: getImapHost(email), port: 993, secure: true, auth: { user: email, pass: password } })
     try {
         await client.connect()
         var status = await client.status(label, { messages: true })
