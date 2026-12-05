@@ -358,31 +358,23 @@ async function getRawBody(raw) {
 // <style> block anywhere, including inside <head>, is never skipped or
 // truncated early. If includeDoctype is checked and the source has a
 // <!DOCTYPE> declaration, that line is prepended on its own, ahead of the CSS.
+// Keeps the FULL markup from <!DOCTYPE> (optional) through the end of the
+// last <style> block, exactly as it appears in the source — DOCTYPE, the
+// opening <html ...> tag with all its namespace attributes, HTML comments,
+// the whole <head> section, everything. This is "CSS + Markup": nothing in
+// that region is stripped out. (For CSS rules only, with no surrounding
+// markup at all, use the separate "CSS Only (Clean)" mode instead.)
 function extractCssOnly(html, includeDoctype) {
     if (!html) return ""
     var docMatch = html.match(/<!DOCTYPE[\s\S]*?>/i)
-
-    var matches = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)]
-    var css
-    if (matches.length) {
-        css = matches.map(function(m) { return m[1].trim() }).filter(Boolean).join("\n\n")
-    } else {
-        // Fallback for the rare document where CSS isn't wrapped in a plain
-        // <style>...</style> tag this regex recognizes (e.g. CDATA-wrapped
-        // or some other variant) — rather than returning nothing, strip all
-        // HTML tags/comments from DOCTYPE onward so something CSS-like still
-        // comes through.
-        var startIdx = docMatch ? html.indexOf(docMatch[0]) : 0
-        css = html.slice(startIdx)
-            .replace(/<!--[\s\S]*?-->/g, "")
-            .replace(/<[^>]+>/g, "")
-            .trim()
-    }
-
-    if (includeDoctype && docMatch) {
-        css = docMatch[0] + "\n\n" + css
-    }
-    return css.trim()
+    var docStartIdx = docMatch ? html.indexOf(docMatch[0]) : -1
+    var docEndIdx = docStartIdx !== -1 ? docStartIdx + docMatch[0].length : 0
+    var startIdx = (includeDoctype && docStartIdx !== -1) ? docStartIdx : docEndIdx
+    var styleCloses = [...html.matchAll(/<\/style\s*>/gi)]
+    if (!styleCloses.length) return ""
+    var lastClose = styleCloses[styleCloses.length - 1]
+    var endIdx = lastClose.index + lastClose[0].length
+    return html.slice(startIdx, endIdx).trim()
 }
 
 function extractCleanCss(html) {
