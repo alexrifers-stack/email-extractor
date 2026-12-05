@@ -1119,6 +1119,12 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
             <button type="button" class="btn-action btn-copy" id="copyBtn" onclick="copyResult()">
               <i class="bi bi-clipboard"></i> Copy
             </button>
+            <button type="button" class="btn-action" id="compressBtn" onclick="compressResult()">
+              <i class="bi bi-arrows-angle-contract"></i> Compress
+            </button>
+            <button type="button" class="btn-action" id="titleCaseBtn" onclick="titleCaseResult()">
+              <i class="bi bi-type"></i> Title Case
+            </button>
             <button type="button" class="btn-action btn-download" id="downloadBtn" onclick="downloadResult()">
               <i class="bi bi-download"></i> Download
             </button>
@@ -1603,6 +1609,49 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
       }, 2000);
     });
   }
+
+  // Shared helper: both buttons below transform whatever's currently in the
+  // textarea (so they chain/compose if clicked more than once), then write
+  // the result back into the textarea, lastContent (so Copy/Download pick up
+  // the transformed text), and the stats footer.
+  function applyResultTransform(transformFn) {
+    const ta = document.getElementById('resultTextarea');
+    if (!ta.value) return;
+    const transformed = transformFn(ta.value);
+    ta.value = transformed;
+    lastContent = transformed;
+    document.getElementById('statSizeVal').textContent = formatBytes(new Blob([transformed]).size);
+    document.getElementById('charCount').textContent   = transformed.length.toLocaleString() + ' characters';
+  }
+
+  function compressCss(css) {
+    return css
+      .replace(/\/\*[\s\S]*?\*\//g, '')   // strip /* comments */
+      .replace(/\s*\{\s*/g, '{')
+      .replace(/\s*\}\s*/g, '}')
+      .replace(/\s*:\s*/g, ':')
+      .replace(/\s*;\s*/g, ';')
+      .replace(/\s*,\s*/g, ',')
+      .replace(/;\}/g, '}')                // drop the now-redundant trailing semicolon
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function compressResult() {
+    applyResultTransform(compressCss);
+  }
+  window.compressResult = compressResult;
+
+  function toTitleCase(str) {
+    return str.replace(/\w\S*/g, function(word) {
+      return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+    });
+  }
+
+  function titleCaseResult() {
+    applyResultTransform(toTitleCase);
+  }
+  window.titleCaseResult = titleCaseResult;
 
   function downloadResult() {
     if (!lastContent) return;
