@@ -862,7 +862,7 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
               <input type="radio" name="mode" value="cssonly">
               <div class="mode-inner">
                 <div class="mode-ico">🎨</div>
-                <div><div class="mode-title">CSS + Markup</div><div class="mode-desc">From &lt;!DOCTYPE&gt; to the end of the CSS, full markup kept</div></div>
+                <div><div class="mode-title">CSS + Markup</div><div class="mode-desc">From &lt;!DOCTYPE&gt; through &lt;/head&gt; — no body/table HTML</div></div>
                 <div class="radio-ring"></div>
               </div>
             </label>
@@ -1088,7 +1088,7 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
           </div>
           <div class="field-hint" style="margin-top:10px;">
             <i class="bi bi-info-circle" style="font-size:10px;"></i>
-            <span>Keeps the full &lt;html&gt;/&lt;head&gt; markup as-is. Uncheck to strip the &lt;!DOCTYPE&gt; line and start from &lt;html&gt;</span>
+            <span>Keeps the full &lt;html&gt;/&lt;head&gt; markup as-is, stopping at &lt;/head&gt; (body/table HTML is never included). Uncheck to strip the &lt;!DOCTYPE&gt; line and start from &lt;html&gt;</span>
           </div>
         </div>
       </div>
