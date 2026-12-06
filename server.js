@@ -367,7 +367,24 @@ async function getRawBody(raw) {
 // the <body> (after all the table layout markup), and stopping there instead
 // would drag that entire body table structure into the output. Falls back to
 // the last <style> close tag only if the document has no <head> at all.
-function extractCssOnly(html, includeDoctype) {
+// Finds every http(s) URL anywhere in the given text — inside CSS url(...)/
+// @import, HTML href=/src= attributes, or plain text — and returns the
+// deduplicated list in first-seen order.
+function extractAllLinks(html) {
+    if (!html) return []
+    var matches = html.match(/https?:\/\/[^\s"'<>\)]+/g) || []
+    var seen = {}
+    var out = []
+    matches.forEach(function(url) {
+        // Drop trailing punctuation the regex above can sweep in (closing
+        // parens from CSS url(...), or trailing commas/semicolons/periods).
+        var cleaned = url.replace(/[);,.]+$/, "")
+        if (cleaned && !seen[cleaned]) { seen[cleaned] = true; out.push(cleaned) }
+    })
+    return out
+}
+
+function extractCssOnly(html, includeDoctype, addLinks) {
     if (!html) return ""
     var docMatch = html.match(/<!DOCTYPE[\s\S]*?>/i)
     var docStartIdx = docMatch ? html.indexOf(docMatch[0]) : -1
@@ -384,7 +401,27 @@ function extractCssOnly(html, includeDoctype) {
         var lastClose = styleCloses[styleCloses.length - 1]
         endIdx = lastClose.index + lastClose[0].length
     }
-    return html.slice(startIdx, endIdx).trim()
+    var sliced = html.slice(startIdx, endIdx).trim()
+
+    // Add Links: pull every URL out of the WHOLE news item (CSS and HTML
+    // alike, not just the head/CSS slice above), and inject one <link> tag
+    // per URL right before the closing </head> — nothing else is changed.
+    if (addLinks) {
+        var links = extractAllLinks(html)
+        if (links.length) {
+            var linkTags = links.map(function(u) {
+                return '<link href="' + u + '" rel="stylesheet" type="text/css" />'
+            }).join("\n")
+            var slicedHeadClose = sliced.match(/<\/head\s*>/i)
+            if (slicedHeadClose) {
+                sliced = sliced.slice(0, slicedHeadClose.index) + linkTags + "\n" + sliced.slice(slicedHeadClose.index)
+            } else {
+                sliced = sliced + "\n" + linkTags
+            }
+        }
+    }
+
+    return sliced
 }
 
 function extractCleanCss(html) {
@@ -621,7 +658,8 @@ async function runExtraction(req, res) {
             } else if (mode === "cssonly") {
                 var htmlBody = await getRawBody(raw)
                 var includeDoctype = req.body.includeDoctype === 'on'
-                var css = extractCssOnly(htmlBody, includeDoctype)
+                var addLinks = req.body.addLinks === 'on'
+                var css = extractCssOnly(htmlBody, includeDoctype, addLinks)
                 if (css && css.trim()) resultsSlots[i] = css.trim()
             } else if (mode === "cssclean") {
                 var htmlBody2 = await getRawBody(raw)
