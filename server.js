@@ -384,7 +384,51 @@ function extractAllLinks(html) {
     return out
 }
 
-function extractCssOnly(html, includeDoctype, addLinks, linkFormat) {
+// Injects the already-formatted, already-joined `linkTags` block into
+// `sliced` at every location whose flag is true in `placements`:
+//   outsideCss  -> right before </head>, after everything else, including
+//                  after </style> (this is the original/default behavior)
+//   insideHead  -> right after the opening <head ...> tag, i.e. the very
+//                  top of the head section, before the <style> block
+//   insideStyle -> right after the opening <style ...> tag, i.e. prepended
+//                  as literal CSS inside the stylesheet itself (meant for
+//                  @import-style formats, but works with any format)
+// Each match is re-found against the current state of `out`, so the order
+// the three are applied in doesn't matter — inserting at one spot can't
+// invalidate the index of another tag's match.
+function insertFormattedLinks(sliced, linkTags, placements) {
+    var out = sliced
+    placements = placements || {}
+
+    if (placements.insideStyle) {
+        var styleOpen = out.match(/<style[^>]*>/i)
+        if (styleOpen) {
+            var atStyle = styleOpen.index + styleOpen[0].length
+            out = out.slice(0, atStyle) + "\n" + linkTags + "\n" + out.slice(atStyle)
+        }
+    }
+
+    if (placements.insideHead) {
+        var headOpen = out.match(/<head[^>]*>/i)
+        if (headOpen) {
+            var atHead = headOpen.index + headOpen[0].length
+            out = out.slice(0, atHead) + "\n" + linkTags + "\n" + out.slice(atHead)
+        }
+    }
+
+    if (placements.outsideCss) {
+        var headClose = out.match(/<\/head\s*>/i)
+        if (headClose) {
+            out = out.slice(0, headClose.index) + linkTags + "\n" + out.slice(headClose.index)
+        } else {
+            out = out + "\n" + linkTags
+        }
+    }
+
+    return out
+}
+
+function extractCssOnly(html, includeDoctype, addLinks, linkFormat, maxLinks, linkPlacements) {
     if (!html) return ""
     var docMatch = html.match(/<!DOCTYPE[\s\S]*?>/i)
     var docStartIdx = docMatch ? html.indexOf(docMatch[0]) : -1
@@ -404,10 +448,18 @@ function extractCssOnly(html, includeDoctype, addLinks, linkFormat) {
     var sliced = html.slice(startIdx, endIdx).trim()
 
     // Add Links: pull every URL out of the WHOLE news item (CSS and HTML
-    // alike, not just the head/CSS slice above), and inject one <link> tag
-    // per URL right before the closing </head> — nothing else is changed.
+    // alike, not just the head/CSS slice above), format each one, and
+    // inject the result at whichever location(s) were selected — nothing
+    // else is changed.
     if (addLinks) {
         var links = extractAllLinks(html)
+        // Max Links: empty/blank/invalid means no limit (insert every link);
+        // a positive whole number trims the list down to just that many
+        // (the first `maxLinks` links found), before any formatting happens.
+        var maxLinksNum = parseInt(maxLinks, 10)
+        if (!isNaN(maxLinksNum) && maxLinksNum >= 0) {
+            links = links.slice(0, maxLinksNum)
+        }
         if (links.length) {
             // Fall back to the original hardcoded <link> tag format if no
             // format was supplied (keeps old behavior/requests working as-is).
@@ -415,12 +467,10 @@ function extractCssOnly(html, includeDoctype, addLinks, linkFormat) {
             var linkTags = links.map(function(u) {
                 return fmt.split('[link]').join(u)
             }).join("\n")
-            var slicedHeadClose = sliced.match(/<\/head\s*>/i)
-            if (slicedHeadClose) {
-                sliced = sliced.slice(0, slicedHeadClose.index) + linkTags + "\n" + sliced.slice(slicedHeadClose.index)
-            } else {
-                sliced = sliced + "\n" + linkTags
-            }
+            // No placement info supplied at all (e.g. an older request) ->
+            // keep the original, sole behavior: outside the CSS, in head.
+            var placements = linkPlacements || { outsideCss: true, insideHead: false, insideStyle: false }
+            sliced = insertFormattedLinks(sliced, linkTags, placements)
         }
     }
 
@@ -669,7 +719,26 @@ async function runExtraction(req, res) {
                 var linkFormat = req.body.addLinksFormat === '__custom__'
                     ? req.body.addLinksCustom
                     : req.body.addLinksFormat
-                var css = extractCssOnly(htmlBody, includeDoctype, addLinks, linkFormat)
+                // Checkboxes share name="linkPlacement" (same pattern as the
+                // "category" checkboxes above): browsers send one value if a
+                // single box is checked, an array if several are, and omit
+                // the field entirely if none are / it's an older request —
+                // that last case is what falls back to the old default.
+                var linkPlacementRaw = req.body.linkPlacement
+                var linkPlacements
+                if (linkPlacementRaw === undefined) {
+                    linkPlacements = { outsideCss: true, insideHead: false, insideStyle: false }
+                } else {
+                    var linkPlacementArr = Array.isArray(linkPlacementRaw) ? linkPlacementRaw : [linkPlacementRaw]
+                    linkPlacements = {
+                        outsideCss:  linkPlacementArr.indexOf('outsideCss')  !== -1,
+                        insideHead:  linkPlacementArr.indexOf('insideHead')  !== -1,
+                        insideStyle: linkPlacementArr.indexOf('insideStyle') !== -1
+                    }
+                }
+                // Empty field -> req.body.maxLinks is "" -> parseInt gives NaN
+                // inside extractCssOnly -> treated as "no limit".
+                var css = extractCssOnly(htmlBody, includeDoctype, addLinks, linkFormat, req.body.maxLinks, linkPlacements)
                 if (css && css.trim()) resultsSlots[i] = css.trim()
             } else if (mode === "cssclean") {
                 var htmlBody2 = await getRawBody(raw)
