@@ -1093,7 +1093,25 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
           </div>
           <div class="field-hint" style="margin-top:6px;">
             <i class="bi bi-info-circle" style="font-size:10px;"></i>
-            <span>Add Links: pulls every URL found anywhere in the news item (CSS or HTML) and inserts one &lt;link&gt; tag per URL right before &lt;/head&gt;, without touching anything else.</span>
+            <span>Add Links: pulls every URL found anywhere in the news item (CSS or HTML) and inserts one formatted line per URL right before &lt;/head&gt;, without touching anything else.</span>
+          </div>
+
+          <!-- ADD LINKS: FORMAT SELECT + CUSTOM INPUT -->
+          <div id="addLinksFormatBox" style="display:none; margin-top:10px;">
+            <div class="param-row">
+              <select name="addLinksFormat" id="addLinksFormatSelect" class="f-input f-mono param-val">
+                <option value="@import url('[link]');">@import url('[link]');</option>
+                <option value="&lt;link href=&quot;[link]&quot; rel=&quot;stylesheet&quot; type=&quot;text/css&quot; /&gt;" selected>&lt;link href="[link]" rel="stylesheet" type="text/css" /&gt;</option>
+                <option value="__custom__">Custom Format…</option>
+              </select>
+            </div>
+            <div class="param-row">
+              <input type="text" name="addLinksCustom" id="addLinksCustomInput" class="f-input f-mono param-val" style="display:none;" placeholder="e.g. &lt;script src=&quot;[link]&quot;&gt;&lt;/script&gt;" value="">
+            </div>
+            <div class="field-hint" style="margin-top:6px;">
+              <i class="bi bi-info-circle" style="font-size:10px;"></i>
+              <span>Pick a predefined format, or choose "Custom Format…" and write your own using <code>[link]</code> as the placeholder — it gets replaced with each extracted URL.</span>
+            </div>
           </div>
         </div>
       </div>
@@ -1303,6 +1321,15 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
   wireToggle('custContentType2Chk', 'contentTypeVal2Input');
   wireToggle('addSender2Chk', 'senderVal2Input');
   wireToggle('addCc2Chk', 'ccVal2Input');
+  // CSS Options: Add Links format select + custom input
+  wireToggle('addLinksChk', 'addLinksFormatBox');
+  (function() {
+    var sel = document.getElementById('addLinksFormatSelect');
+    var customInput = document.getElementById('addLinksCustomInput');
+    function syncCustom() { customInput.style.display = sel.value === '__custom__' ? 'block' : 'none'; }
+    sel.addEventListener('change', syncCustom);
+    syncCustom();
+  })();
 
   // ── Edit Params (scoped: 'headers' = Header Only, 'clean' = Clean Headers) ─
   var editParamCount   = { headers: 0, clean: 0 };
