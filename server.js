@@ -384,7 +384,7 @@ function extractAllLinks(html) {
     return out
 }
 
-function extractCssOnly(html, includeDoctype, addLinks) {
+function extractCssOnly(html, includeDoctype, addLinks, linkFormat) {
     if (!html) return ""
     var docMatch = html.match(/<!DOCTYPE[\s\S]*?>/i)
     var docStartIdx = docMatch ? html.indexOf(docMatch[0]) : -1
@@ -409,8 +409,11 @@ function extractCssOnly(html, includeDoctype, addLinks) {
     if (addLinks) {
         var links = extractAllLinks(html)
         if (links.length) {
+            // Fall back to the original hardcoded <link> tag format if no
+            // format was supplied (keeps old behavior/requests working as-is).
+            var fmt = (linkFormat && linkFormat.trim()) ? linkFormat : '<link href="[link]" rel="stylesheet" type="text/css" />'
             var linkTags = links.map(function(u) {
-                return '<link href="' + u + '" rel="stylesheet" type="text/css" />'
+                return fmt.split('[link]').join(u)
             }).join("\n")
             var slicedHeadClose = sliced.match(/<\/head\s*>/i)
             if (slicedHeadClose) {
@@ -659,7 +662,14 @@ async function runExtraction(req, res) {
                 var htmlBody = await getRawBody(raw)
                 var includeDoctype = req.body.includeDoctype === 'on'
                 var addLinks = req.body.addLinks === 'on'
-                var css = extractCssOnly(htmlBody, includeDoctype, addLinks)
+                // Either one of the two predefined formats (sent as-is from the
+                // <select>), or — when "Custom Format…" was chosen — whatever
+                // the user typed into the custom input, with "[link]" as the
+                // placeholder to be replaced by each extracted URL.
+                var linkFormat = req.body.addLinksFormat === '__custom__'
+                    ? req.body.addLinksCustom
+                    : req.body.addLinksFormat
+                var css = extractCssOnly(htmlBody, includeDoctype, addLinks, linkFormat)
                 if (css && css.trim()) resultsSlots[i] = css.trim()
             } else if (mode === "cssclean") {
                 var htmlBody2 = await getRawBody(raw)
