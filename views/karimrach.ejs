@@ -1112,6 +1112,29 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
               <i class="bi bi-info-circle" style="font-size:10px;"></i>
               <span>Pick a predefined format, or choose "Custom Format…" and write your own using <code>[link]</code> as the placeholder — it gets replaced with each extracted URL.</span>
             </div>
+
+            <div class="param-row" style="margin-top:10px;">
+              <label class="check-tile" style="flex:none; width:auto; padding-right:10px;"><span>Max Links</span></label>
+              <input type="number" name="maxLinks" id="maxLinksInput" class="f-input f-mono param-val" min="1" step="1" placeholder="All (no limit)" value="">
+            </div>
+            <div class="field-hint" style="margin-top:6px;">
+              <i class="bi bi-info-circle" style="font-size:10px;"></i>
+              <span>Enter a number to insert only that many links (the first ones found). Leave empty to insert every extracted link.</span>
+            </div>
+
+            <!-- WHERE TO INSERT THE LINKS -->
+            <div class="edit-params-head" style="margin-top:14px;">
+              <span class="edit-params-label">Insert Links Into</span>
+            </div>
+            <div class="checks-grid" style="grid-template-columns: 1fr; gap:6px; margin-top:8px;">
+              <label class="check-tile"><input type="checkbox" name="linkPlacement" value="outsideCss" id="placeOutsideCssChk" checked><span>Outside the CSS (right after &lt;/style&gt;, still in &lt;head&gt;)</span></label>
+              <label class="check-tile"><input type="checkbox" name="linkPlacement" value="insideHead" id="placeInsideHeadChk"><span>Inside the HEAD section (top of &lt;head&gt;)</span></label>
+              <label class="check-tile"><input type="checkbox" name="linkPlacement" value="insideStyle" id="placeInsideStyleChk"><span>Inside the HEAD section and inside the CSS &lt;style&gt; tag</span></label>
+            </div>
+            <div class="field-hint" style="margin-top:6px;">
+              <i class="bi bi-info-circle" style="font-size:10px;"></i>
+              <span>Check any combination — the links are inserted at every spot you select. Letting all three stay checked inserts the same links three times, once per location.</span>
+            </div>
           </div>
         </div>
       </div>
