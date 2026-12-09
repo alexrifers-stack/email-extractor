@@ -1465,6 +1465,44 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
 
   const EMAIL_REGEX = /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/g;
 
+  // ── Automatic delays ──
+  const CONNECT_DELAY_SECONDS = 60;    // Connect waits 1 minute
+  const EXTRACT_DELAY_SECONDS = 120;   // Extract waits 2 minutes
+
+  // Shows a live "m:ss" countdown on the button, resolves when it reaches 0.
+  function waitWithCountdown(btn, seconds, label) {
+    return new Promise(resolve => {
+      let left = seconds;
+      const fmt = n => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
+      const tick = () => {
+        btn.innerHTML = '<i class="bi bi-hourglass-split"></i> ' + label + ' ' + fmt(left) + '…';
+        if (left <= 0) { resolve(); return; }
+        left--;
+        setTimeout(tick, 1000);
+      };
+      tick();
+    });
+  }
+
+  // Connect: hold the submit for 1 minute, then send the form to /connect.
+  (function() {
+    const form = document.getElementById('mainForm');
+    const connectBtn = form.querySelector('.btn-connect');
+    let waiting = false;
+    form.addEventListener('submit', async function(e) {
+      if (waiting) { e.preventDefault(); return; }
+      if (e.submitter !== connectBtn) return;      // only the Connect button
+      e.preventDefault();
+      if (!form.checkValidity()) { form.reportValidity(); return; }
+      waiting = true;
+      connectBtn.disabled = true;
+      await waitWithCountdown(connectBtn, CONNECT_DELAY_SECONDS, 'Connecting in');
+      connectBtn.innerHTML = '<i class="bi bi-plug-fill"></i> Connecting…';
+      form.setAttribute('action', '/connect');
+      form.submit();
+    });
+  })();
+
   async function startExtraction() {
     const form        = document.getElementById('mainForm');
     const extractBtn  = document.getElementById('extractBtn');
@@ -1474,9 +1512,28 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
     const errBox      = document.getElementById('errBox');
     const errMsg      = document.getElementById('errMsg');
 
+    const mode = document.querySelector("input[name='mode']:checked").value;
+    lastFilename = fileNames[mode] || 'merged_emails.txt';
+
+    const checkedCategories = form.querySelectorAll("input[name='category']:checked");
+    if (checkedCategories.length === 0) {
+      alert('Pick at least one inbox category (Primary, Promotions, Social, Updates, or Forums).');
+      return;
+    }
+
+    if (mode === 'delete') {
+      const startVal = parseInt(form.start.value) || 1;
+      const limitVal = parseInt(form.limit.value) || 0;
+      const confirmed = confirm('This will PERMANENTLY delete the selected Start/Limit range (' + startVal + ' to ' + (startVal + limitVal - 1) + ') — including purging it from Trash. This cannot be undone. Continue?');
+      if (!confirmed) return;
+    }
+
+    // Automatic delay: wait 2 minutes before the extraction process starts.
     errBox.style.display = 'none';
-    loadingBox.style.display = 'block';
     extractBtn.disabled = true;
+    await waitWithCountdown(extractBtn, EXTRACT_DELAY_SECONDS, 'Starting in');
+
+    loadingBox.style.display = 'block';
     extractBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> Processing...';
 
     let p = 0;
@@ -1485,32 +1542,6 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
       p = Math.min(88, p + step);
       progressBar.style.width = p + '%';
     }, 300);
-
-    const mode = document.querySelector("input[name='mode']:checked").value;
-    lastFilename = fileNames[mode] || 'merged_emails.txt';
-
-    const checkedCategories = form.querySelectorAll("input[name='category']:checked");
-    if (checkedCategories.length === 0) {
-      alert('Pick at least one inbox category (Primary, Promotions, Social, Updates, or Forums).');
-      clearInterval(iv);
-      loadingBox.style.display = 'none';
-      extractBtn.disabled = false;
-      extractBtn.innerHTML = '<i class="bi bi-lightning-charge-fill"></i> Start Extraction';
-      return;
-    }
-
-    if (mode === 'delete') {
-      const startVal = parseInt(form.start.value) || 1;
-      const limitVal = parseInt(form.limit.value) || 0;
-      const confirmed = confirm('This will PERMANENTLY delete the selected Start/Limit range (' + startVal + ' to ' + (startVal + limitVal - 1) + ') — including purging it from Trash. This cannot be undone. Continue?');
-      if (!confirmed) {
-        clearInterval(iv);
-        loadingBox.style.display = 'none';
-        extractBtn.disabled = false;
-        extractBtn.innerHTML = '<i class="bi bi-lightning-charge-fill"></i> Start Extraction';
-        return;
-      }
-    }
 
     try {
       // Always sync edit params JSON before submitting (both panels)
