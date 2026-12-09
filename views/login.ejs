@@ -1,1 +1,104 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign In · KRIMBOCH Tools</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:         #FBF6EF;
+  --bg-panel:   #ffffff;
+  --bg-input:   #f5f0e8;
+  --line:       rgba(28,60,48,0.10);
+  --accent:     #1f7a8c;
+  --accent-dim: rgba(31,122,140,0.12);
+  --accent-glow:rgba(31,122,140,0.30);
+  --text:       #022b3a;
+  --text-2:     #2a5060;
+  --text-3:     #7a9caa;
+  --red:        #b94040;
+  --red-dim:    rgba(185,64,64,0.09);
+  --r:          14px;
+  --r-sm:       8px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  min-height: 100vh; display: flex; align-items: center; justify-content: center;
+  background: var(--bg); color: var(--text);
+  font-family: 'Plus Jakarta Sans', sans-serif; padding: 20px;
+}
+.card {
+  width: 100%; max-width: 380px; background: var(--bg-panel);
+  border: 1px solid var(--line); border-radius: var(--r); overflow: hidden;
+  box-shadow: 0 1px 0 var(--line), 0 20px 44px rgba(2,43,58,0.12);
+}
+.card-head { padding: 30px 28px 18px; text-align: center; }
+.card-head .ico {
+  width: 48px; height: 48px; margin: 0 auto 14px; border-radius: 12px;
+  background: var(--accent-dim); border: 1px solid rgba(31,122,140,0.25);
+  display: flex; align-items: center; justify-content: center; font-size: 20px;
+}
+.card-head h1 { font-size: 1.05rem; font-weight: 800; }
+.card-head p { margin-top: 6px; font-size: 0.8rem; color: var(--text-3); }
+.card-body { padding: 6px 28px 28px; }
+.field { margin-bottom: 14px; }
+.f-label {
+  font-size: 0.71rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--text-2); display: block; margin-bottom: 7px;
+}
+.f-input {
+  width: 100%; height: 44px; background: var(--bg-input); border: 1px solid var(--line);
+  border-radius: var(--r-sm); color: var(--text);
+  font-family: 'Plus Jakarta Sans', sans-serif; font-size: 0.9rem;
+  padding: 0 14px; outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+  -webkit-appearance: none;
+}
+.f-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
+.f-input::placeholder { color: var(--text-3); }
+.btn-login {
+  width: 100%; height: 44px; margin-top: 8px; background: var(--accent); color: #fff; border: none;
+  border-radius: var(--r-sm); font-family: 'Plus Jakarta Sans', sans-serif;
+  font-weight: 700; font-size: 0.9rem; cursor: pointer; transition: all 0.2s;
+}
+.btn-login:hover { box-shadow: 0 8px 28px var(--accent-glow); transform: translateY(-1px); }
+.err-box {
+  display: flex; align-items: flex-start; gap: 10px; padding: 11px 14px; margin-bottom: 16px;
+  background: var(--red-dim); border: 1px solid rgba(185,64,64,0.22); border-radius: var(--r-sm);
+  font-size: 0.78rem; color: var(--red); line-height: 1.4;
+}
+.foot-link {
+  display: block; text-align: center; margin-top: 18px; font-size: 0.78rem;
+  color: var(--text-3); text-decoration: none;
+}
+.foot-link:hover { color: var(--accent); }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="card-head">
+      <div class="ico">🔒</div>
+      <h1>KRIMBOCH Tools</h1>
+      <p>Sign in to access the private application</p>
+    </div>
+    <div class="card-body">
+      <% if (typeof error !== 'undefined' && error) { %>
+        <div class="err-box"><span>⚠️ <%= error %></span></div>
+      <% } %>
+      <form method="POST" action="/login" autocomplete="off">
+        <div class="field">
+          <label class="f-label" for="username">Username</label>
+          <input class="f-input" type="text" id="username" name="username" placeholder="e.g. karim" required autofocus>
+        </div>
+        <div class="field">
+          <label class="f-label" for="password">Password</label>
+          <input class="f-input" type="password" id="password" name="password" placeholder="••••••••" required>
+        </div>
+        <button type="submit" class="btn-login">Sign In</button>
+      </form>
+      <a href="/" class="foot-link">← Back to the public homepage</a>
+    </div>
+  </div>
+</body>
+</html>
