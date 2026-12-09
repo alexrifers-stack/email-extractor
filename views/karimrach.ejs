@@ -1084,19 +1084,18 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
         </div>
         <div class="panel-body">
           <div class="checks-grid">
-            <label class="check-tile"><input type="checkbox" name="includeDoctype" id="includeDoctypeChk" checked><span>Include DOCTYPE</span></label>
             <label class="check-tile"><input type="checkbox" name="addLinks" id="addLinksChk"><span>Add Links</span></label>
           </div>
           <div class="field-hint" style="margin-top:10px;">
             <i class="bi bi-info-circle" style="font-size:10px;"></i>
-            <span>Keeps the full &lt;html&gt;/&lt;head&gt; markup as-is, stopping at &lt;/head&gt; (body/table HTML is never included). Uncheck to strip the &lt;!DOCTYPE&gt; line and start from &lt;html&gt;</span>
+            <span>Add Links: pulls every URL found anywhere in the news item (CSS or HTML) and inserts one line per URL, right before &lt;/head&gt;, in this format: <code>&lt;link href="[link]" rel="stylesheet" type="text/css" /&gt;</code></span>
           </div>
-          <div class="field-hint" style="margin-top:6px;">
-            <i class="bi bi-info-circle" style="font-size:10px;"></i>
-            <span>Add Links: pulls every URL found anywhere in the news item (CSS or HTML) and inserts one formatted line per URL right before &lt;/head&gt;, without touching anything else.</span>
-          </div>
-
-          
+          <!-- Fixed behind the scenes so results stay unchanged: DOCTYPE is
+               always kept, and (when Add Links is checked) the format and
+               placement always resolve to the server's built-in default,
+               which is exactly the <link ...> format above, inserted once
+               right before </head>. -->
+          <input type="hidden" name="includeDoctype" value="on">
         </div>
       </div>
 
@@ -1305,16 +1304,6 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
   wireToggle('custContentType2Chk', 'contentTypeVal2Input');
   wireToggle('addSender2Chk', 'senderVal2Input');
   wireToggle('addCc2Chk', 'ccVal2Input');
-  // CSS Options: Add Links format select + custom input
-  wireToggle('addLinksChk', 'addLinksFormatBox');
-  (function() {
-    var sel = document.getElementById('addLinksFormatSelect');
-    var customInput = document.getElementById('addLinksCustomInput');
-    function syncCustom() { customInput.style.display = sel.value === '__custom__' ? 'block' : 'none'; }
-    sel.addEventListener('change', syncCustom);
-    syncCustom();
-  })();
-
   // ── Edit Params (scoped: 'headers' = Header Only, 'clean' = Clean Headers) ─
   var editParamCount   = { headers: 0, clean: 0 };
   var editParamRowsId  = { headers: 'editParamRows', clean: 'editParamRowsClean' };
