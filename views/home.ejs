@@ -1,1 +1,50 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KRIMBOCH Tools</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:         #FBF6EF;
+  --accent:     #1f7a8c;
+  --accent-dim: rgba(31,122,140,0.12);
+  --accent-glow:rgba(31,122,140,0.30);
+  --text:       #022b3a;
+  --text-2:     #2a5060;
+  --r-sm:       8px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  min-height: 100vh; display: flex; align-items: center; justify-content: center;
+  background: var(--bg); color: var(--text);
+  font-family: 'Plus Jakarta Sans', sans-serif; padding: 20px;
+}
+.wrap { max-width: 560px; text-align: center; }
+.badge {
+  display: inline-flex; align-items: center; gap: 7px; padding: 5px 14px; border-radius: 99px;
+  background: var(--accent-dim); border: 1px solid rgba(31,122,140,0.25); color: var(--accent);
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+  margin-bottom: 18px;
+}
+h1 { font-size: 2rem; font-weight: 800; margin-bottom: 14px; }
+p { color: var(--text-2); font-size: 0.95rem; line-height: 1.6; margin-bottom: 28px; }
+.btn-open {
+  display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 28px;
+  background: var(--accent); color: #fff; border-radius: var(--r-sm); text-decoration: none;
+  font-weight: 700; font-size: 0.9rem; transition: all 0.2s;
+}
+.btn-open:hover { box-shadow: 0 10px 32px var(--accent-glow); transform: translateY(-2px); }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <span class="badge">KRIMBOCH Tools</span>
+    <h1>Email &amp; Header Extraction Toolkit</h1>
+    <p>This is the public homepage — no account needed. The extraction application itself is private and only opens for authorized accounts.</p>
+    <a href="/krimboch" class="btn-open">Open the App →</a>
+  </div>
+</body>
+</html>
