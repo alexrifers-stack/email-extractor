@@ -580,15 +580,6 @@ body.pink-dark .btn-extract { color: #0d0008; }
   animation: sweep 1.2s linear infinite;
 }
 @keyframes sweep { from{left:-60px} to{left:100%} }
-.btn-logout {
-  display: flex; align-items: center; justify-content: center; gap: 8px;
-  width: 100%; height: 42px; background: transparent;
-  border: 1px solid rgba(185,64,64,0.22); border-radius: var(--r-sm);
-  color: var(--red); font-family: 'Plus Jakarta Sans', sans-serif;
-  font-size: 0.82rem; font-weight: 600; text-decoration: none;
-  cursor: pointer; transition: all 0.2s; margin-top: 10px;
-}
-.btn-logout:hover { background: var(--red-dim); border-color: rgba(185,64,64,0.4); color: var(--red); }
 .err-box {
   display: flex; align-items: center; gap: 10px;
   padding: 12px 16px; background: var(--red-dim);
@@ -1096,45 +1087,11 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
             <span>Add Links: pulls every URL found anywhere in the news item (CSS or HTML) and inserts one formatted line per URL right before &lt;/head&gt;, without touching anything else.</span>
           </div>
 
-          <!-- ADD LINKS: FORMAT SELECT + CUSTOM INPUT -->
-          <div id="addLinksFormatBox" style="display:none; margin-top:10px;">
-            <div class="param-row">
-              <select name="addLinksFormat" id="addLinksFormatSelect" class="f-input f-mono param-val">
-                <option value="@import url('[link]');">@import url('[link]'); selected</option>
-                <option value="&lt;link href=&quot;[link]&quot; rel=&quot;stylesheet&quot; type=&quot;text/css&quot; /&gt;">&lt;"background-url('[link]')" /&gt;</option>
-                <option value="__custom__">Custom Format…</option>
-              </select>
-            </div>
-            <div class="param-row">
-              <input type="text" name="addLinksCustom" id="addLinksCustomInput" class="f-input f-mono param-val" style="display:none;" placeholder="e.g. &lt;script src=&quot;[link]&quot;&gt;&lt;/script&gt;" value="">
-            </div>
-            <div class="field-hint" style="margin-top:6px;">
-              <i class="bi bi-info-circle" style="font-size:10px;"></i>
-              <span>Pick a predefined format, or choose "Custom Format…" and write your own using <code>[link]</code> as the placeholder — it gets replaced with each extracted URL.</span>
-            </div>
-
-            <div class="param-row" style="margin-top:10px;">
-              <label class="check-tile" style="flex:none; width:auto; padding-right:10px;"><span>Max Links</span></label>
-              <input type="number" name="maxLinks" id="maxLinksInput" class="f-input f-mono param-val" min="1" step="1" placeholder="All (no limit)" value="">
-            </div>
-            <div class="field-hint" style="margin-top:6px;">
-              <i class="bi bi-info-circle" style="font-size:10px;"></i>
-              <span>Enter a number to insert only that many links (the first ones found). Leave empty to insert every extracted link.</span>
-            </div>
-
-            <!-- WHERE TO INSERT THE LINKS -->
-            <div class="edit-params-head" style="margin-top:14px;">
-              <span class="edit-params-label">Insert Links Into</span>
-            </div>
-            <div class="checks-grid" style="grid-template-columns: 1fr; gap:6px; margin-top:8px;">
-              <label class="check-tile"><input type="checkbox" name="linkPlacement" value="outsideCss" id="placeOutsideCssChk" checked><span>Outside the CSS (right after &lt;/style&gt;, still in &lt;head&gt;)</span></label>
-              <label class="check-tile"><input type="checkbox" name="linkPlacement" value="insideHead" id="placeInsideHeadChk"><span>Inside the HEAD section (top of &lt;head&gt;)</span></label>
-              <label class="check-tile"><input type="checkbox" name="linkPlacement" value="insideStyle" id="placeInsideStyleChk"><span>Inside the HEAD section and inside the CSS &lt;style&gt; tag</span></label>
-            </div>
-            <div class="field-hint" style="margin-top:6px;">
-              <i class="bi bi-info-circle" style="font-size:10px;"></i>
-              <span>Check any combination — the links are inserted at every spot you select. Letting all three stay checked inserts the same links three times, once per location.</span>
-            </div>
+          <div class="field-hint" id="addLinksHint" style="margin-top:10px;">
+            <i class="bi bi-info-circle" style="font-size:10px;"></i>
+            <span>Add Links inserts every detected URL using the original format
+              <code>&lt;link href="[link]" rel="stylesheet" type="text/css" /&gt;</code>
+              immediately before <code>&lt;/head&gt;</code>.</span>
           </div>
         </div>
       </div>
@@ -1197,9 +1154,6 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
               <div class="progress-fill" id="progressBar"></div>
             </div>
           </div>
-          <a href="/logout" class="btn-logout">
-            <i class="bi bi-box-arrow-left"></i> Logout
-          </a>
           <div id="errBox" class="err-box" style="display:none;">
             <i class="bi bi-exclamation-triangle-fill"></i>
             <span id="errMsg"></span>
@@ -1344,16 +1298,6 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
   wireToggle('custContentType2Chk', 'contentTypeVal2Input');
   wireToggle('addSender2Chk', 'senderVal2Input');
   wireToggle('addCc2Chk', 'ccVal2Input');
-  // CSS Options: Add Links format select + custom input
-  wireToggle('addLinksChk', 'addLinksFormatBox');
-  (function() {
-    var sel = document.getElementById('addLinksFormatSelect');
-    var customInput = document.getElementById('addLinksCustomInput');
-    function syncCustom() { customInput.style.display = sel.value === '__custom__' ? 'block' : 'none'; }
-    sel.addEventListener('change', syncCustom);
-    syncCustom();
-  })();
-
   // ── Edit Params (scoped: 'headers' = Header Only, 'clean' = Clean Headers) ─
   var editParamCount   = { headers: 0, clean: 0 };
   var editParamRowsId  = { headers: 'editParamRows', clean: 'editParamRowsClean' };

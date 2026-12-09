@@ -477,6 +477,45 @@ function extractCssOnly(html, includeDoctype, addLinks, linkFormat, maxLinks, li
     return sliced
 }
 
+
+// Public page: keep the original, fixed Add Links format only.
+// Every detected URL becomes a <link> tag immediately before </head>.
+function extractCssOnlyLegacy(html, includeDoctype, addLinks) {
+    if (!html) return ""
+    var docMatch = html.match(/<!DOCTYPE[\s\S]*?>/i)
+    var docStartIdx = docMatch ? html.indexOf(docMatch[0]) : -1
+    var docEndIdx = docStartIdx !== -1 ? docStartIdx + docMatch[0].length : 0
+    var startIdx = (includeDoctype && docStartIdx !== -1) ? docStartIdx : docEndIdx
+
+    var endIdx
+    var headCloseMatch = html.match(/<\/head\s*>/i)
+    if (headCloseMatch) {
+        endIdx = headCloseMatch.index + headCloseMatch[0].length
+    } else {
+        var styleCloses = [...html.matchAll(/<\/style\s*>/gi)]
+        if (!styleCloses.length) return ""
+        var lastClose = styleCloses[styleCloses.length - 1]
+        endIdx = lastClose.index + lastClose[0].length
+    }
+    var sliced = html.slice(startIdx, endIdx).trim()
+
+    if (addLinks) {
+        var links = extractAllLinks(html)
+        if (links.length) {
+            var linkTags = links.map(function(url) {
+                return '<link href="' + url + '" rel="stylesheet" type="text/css" />'
+            }).join("\n")
+            sliced = insertFormattedLinks(sliced, linkTags, {
+                outsideCss: true,
+                insideHead: false,
+                insideStyle: false
+            })
+        }
+    }
+
+    return sliced
+}
+
 function extractCleanCss(html) {
     if (!html) return ""
     var matches = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)]
@@ -614,7 +653,7 @@ async function permanentlyDelete(client, label, lock, selected, useUid, host) {
     return trashUids.length
 }
 
-async function runExtraction(req, res) {
+async function runExtraction(req, res, legacyAddLinksOnly) {
     try {
         const { email, password, label, start, limit, mode } = req.body
         var categories = []
@@ -712,33 +751,29 @@ async function runExtraction(req, res) {
                 var htmlBody = await getRawBody(raw)
                 var includeDoctype = req.body.includeDoctype === 'on'
                 var addLinks = req.body.addLinks === 'on'
-                // Either one of the two predefined formats (sent as-is from the
-                // <select>), or — when "Custom Format…" was chosen — whatever
-                // the user typed into the custom input, with "[link]" as the
-                // placeholder to be replaced by each extracted URL.
-                var linkFormat = req.body.addLinksFormat === '__custom__'
-                    ? req.body.addLinksCustom
-                    : req.body.addLinksFormat
-                // Checkboxes share name="linkPlacement" (same pattern as the
-                // "category" checkboxes above): browsers send one value if a
-                // single box is checked, an array if several are, and omit
-                // the field entirely if none are / it's an older request —
-                // that last case is what falls back to the old default.
-                var linkPlacementRaw = req.body.linkPlacement
-                var linkPlacements
-                if (linkPlacementRaw === undefined) {
-                    linkPlacements = { outsideCss: true, insideHead: false, insideStyle: false }
+                var css
+                if (legacyAddLinksOnly) {
+                    css = extractCssOnlyLegacy(htmlBody, includeDoctype, addLinks)
                 } else {
-                    var linkPlacementArr = Array.isArray(linkPlacementRaw) ? linkPlacementRaw : [linkPlacementRaw]
-                    linkPlacements = {
-                        outsideCss:  linkPlacementArr.indexOf('outsideCss')  !== -1,
-                        insideHead:  linkPlacementArr.indexOf('insideHead')  !== -1,
-                        insideStyle: linkPlacementArr.indexOf('insideStyle') !== -1
+                    // Private page retains the latest configurable link formats,
+                    // link limit, and insertion-position controls.
+                    var linkFormat = req.body.addLinksFormat === '__custom__'
+                        ? req.body.addLinksCustom
+                        : req.body.addLinksFormat
+                    var linkPlacementRaw = req.body.linkPlacement
+                    var linkPlacements
+                    if (linkPlacementRaw === undefined) {
+                        linkPlacements = { outsideCss: true, insideHead: false, insideStyle: false }
+                    } else {
+                        var linkPlacementArr = Array.isArray(linkPlacementRaw) ? linkPlacementRaw : [linkPlacementRaw]
+                        linkPlacements = {
+                            outsideCss:  linkPlacementArr.indexOf('outsideCss')  !== -1,
+                            insideHead:  linkPlacementArr.indexOf('insideHead')  !== -1,
+                            insideStyle: linkPlacementArr.indexOf('insideStyle') !== -1
+                        }
                     }
+                    css = extractCssOnly(htmlBody, includeDoctype, addLinks, linkFormat, req.body.maxLinks, linkPlacements)
                 }
-                // Empty field -> req.body.maxLinks is "" -> parseInt gives NaN
-                // inside extractCssOnly -> treated as "no limit".
-                var css = extractCssOnly(htmlBody, includeDoctype, addLinks, linkFormat, req.body.maxLinks, linkPlacements)
                 if (css && css.trim()) resultsSlots[i] = css.trim()
             } else if (mode === "cssclean") {
                 var htmlBody2 = await getRawBody(raw)
@@ -771,49 +806,85 @@ async function runExtraction(req, res) {
 
 // ── ROUTES ────────────────────────────────────────────────────────────────────
 
-// Home — serves karimrach directly, no password
+// The two extractor pages are independent and publicly accessible.
+function getNavItemsForPage(extractionHref) {
+    return NAV_ITEMS.map(function(item) {
+        return Object.assign({}, item, item.id === "extract" ? { href: extractionHref } : {})
+    })
+}
+
+function renderExtractorPage(res, viewName, extractionHref, data) {
+    res.render(viewName, Object.assign({
+        labels: [],
+        error: null,
+        email: "",
+        password: "",
+        navItems: getNavItemsForPage(extractionHref),
+        activeNav: "extract"
+    }, data || {}))
+}
+
 app.get("/", function(req, res) {
-    res.render("karimrach", { labels: [], error: null, email: "", password: "", navItems: NAV_ITEMS, activeNav: "extract" })
+    renderExtractorPage(res, "karimrach", "/", {})
 })
 
-// Connect to IMAP and list folders.
-// NOTE: this intentionally does NOT open each mailbox to get a message count
-// (that used to mean one IMAP SELECT round-trip per folder, serially — on an
-// account with dozens of labels that alone could take many seconds before the
-// page even rendered). Counts are now fetched lazily, one label at a time, by
-// the /label-count route below whenever the person actually selects a label.
-app.post("/connect", async function(req, res) {
-    const { email, password } = req.body
-    try {
-        const client = new ImapFlow({ host: getImapHost(email), port: 993, secure: true, auth: { user: email, pass: password } })
-        await client.connect()
-        var boxes = await client.list()
-        // Message counts for every folder, fetched CONCURRENTLY (IMAP STATUS —
-        // much lighter than a full SELECT/mailboxOpen) instead of one at a
-        // time. Doing this serially for dozens of labels was the original
-        // cause of "Connect" hanging for a long time; firing them all off
-        // together keeps it fast while still showing a count per label.
-        var counts = await Promise.all(boxes.map(async function(box) {
-            try {
-                var status = await client.status(box.path, { messages: true })
-                return status.messages || 0
-            } catch (e) {
-                return null // e.g. a \Noselect folder that can't be STATUS'd
-            }
-        }))
-        await client.logout()
-        var labels = boxes.map(function(box, i) { return { name: box.path, count: counts[i] } })
-        res.render("karimrach", { labels, error: null, email, password, navItems: NAV_ITEMS, activeNav: "extract" })
-    } catch (err) {
-        res.render("karimrach", { labels: [], error: "Connection Failed", email, password, navItems: NAV_ITEMS, activeNav: "extract" })
+app.get("/krimboch", function(req, res) {
+    renderExtractorPage(res, "karimrach2", "/krimboch", {})
+})
+
+// Connect handlers render back to the page that submitted the form.
+function createConnectHandler(viewName, extractionHref) {
+    return async function(req, res) {
+        const { email, password } = req.body
+        const client = new ImapFlow({
+            host: getImapHost(email),
+            port: 993,
+            secure: true,
+            auth: { user: email, pass: password }
+        })
+
+        try {
+            await client.connect()
+            var boxes = await client.list()
+            var counts = await Promise.all(boxes.map(async function(box) {
+                try {
+                    var status = await client.status(box.path, { messages: true })
+                    return status.messages || 0
+                } catch (e) {
+                    return null
+                }
+            }))
+            await client.logout()
+
+            var labels = boxes.map(function(box, i) {
+                return { name: box.path, count: counts[i] }
+            })
+            renderExtractorPage(res, viewName, extractionHref, { labels, email, password })
+        } catch (err) {
+            try { await client.logout() } catch (e) {}
+            renderExtractorPage(res, viewName, extractionHref, {
+                labels: [],
+                error: "Connection Failed",
+                email,
+                password
+            })
+        }
     }
-})
+}
 
-// Lightweight on-demand count for a single label (one IMAP STATUS round-trip,
-// not a full SELECT) — called by the UI whenever the label dropdown changes.
-app.post("/label-count", async function(req, res) {
+app.post("/connect", createConnectHandler("karimrach", "/"))
+app.post("/krimboch/connect", createConnectHandler("karimrach2", "/krimboch"))
+
+// Label-count endpoint shared internally, exposed at two page-specific paths.
+async function labelCountHandler(req, res) {
     const { email, password, label } = req.body
-    const client = new ImapFlow({ host: getImapHost(email), port: 993, secure: true, auth: { user: email, pass: password } })
+    const client = new ImapFlow({
+        host: getImapHost(email),
+        port: 993,
+        secure: true,
+        auth: { user: email, pass: password }
+    })
+
     try {
         await client.connect()
         var status = await client.status(label, { messages: true })
@@ -823,27 +894,28 @@ app.post("/label-count", async function(req, res) {
         try { await client.logout() } catch (e) {}
         res.status(500).json({ ok: false, error: "Could not fetch count" })
     }
-})
+}
 
-// Extract emails
+app.post("/label-count", labelCountHandler)
+app.post("/krimboch/label-count", labelCountHandler)
+
+// The public page uses only the legacy Add Links behavior. The private page
+// retains the latest configurable Add Links behavior from its own template.
 app.post("/extract", function(req, res) {
-    runExtraction(req, res)
+    runExtraction(req, res, true)
 })
 
-// Timing — IPs / Offset schedule generator (client-side only)
+app.post("/krimboch/extract", function(req, res) {
+    runExtraction(req, res, false)
+})
+
+// Timing and SPF tools remain publicly accessible.
 app.get("/timing", function(req, res) {
-    res.render("timing", { navItems: NAV_ITEMS, activeNav: "timing" })
+    res.render("timing", { navItems: getNavItemsForPage("/"), activeNav: "timing" })
 })
 
-// SPF Generator — subdomain-aware SPF record generator (client-side only)
 app.get("/spf", function(req, res) {
-    res.render("spf", { navItems: NAV_ITEMS, activeNav: "spf" })
-})
-
-
-// Logout — just redirect home
-app.get("/logout", function(req, res) {
-    res.redirect("/")
+    res.render("spf", { navItems: getNavItemsForPage("/"), activeNav: "spf" })
 })
 
 // ── START ─────────────────────────────────────────────────────────────────────
