@@ -4,11 +4,8 @@ const express      = require("express")
 const { ImapFlow } = require("imapflow")
 const { simpleParser } = require("mailparser")
 const path         = require("path")
-const cookieParser = require("cookie-parser")
-const auth         = require("./lib/auth")
 
 const app = express()
-app.set("trust proxy", 1) // behind Vercel's proxy — needed for secure cookies / req.secure to work correctly
 
 // ── MULTI-PROVIDER IMAP HOST DETECTION ────────────────────────────────────────
 // Looks at the email address's domain and picks the right IMAP server.
@@ -35,7 +32,7 @@ const NAV_ITEMS = [
     {
         id: "extract",
         label: "Extraction",
-        href: "/krimboch",
+        href: "/",
         icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>'
     },
     {
@@ -56,51 +53,7 @@ const NAV_ITEMS = [
 app.set("view engine", "ejs")
 app.use(express.urlencoded({ extended: true }))
 app.use(express.json())
-app.use(cookieParser())
 app.use(express.static(path.join(__dirname, "public")))
-
-// ── AUTH MIDDLEWARE ───────────────────────────────────────────────────────────
-// For full-page routes (GET pages, and /connect's real <form> submit): an
-// unauthenticated visitor is sent to the login page.
-async function requireAuthPage(req, res, next) {
-    try {
-        var sid = req.cookies && req.cookies.sid
-        var session = await auth.validateSession(sid)
-        if (!session) {
-            res.clearCookie("sid")
-            return res.redirect("/login")
-        }
-        req.user = { username: session.username, isAdmin: auth.isAdmin(session.username) }
-        next()
-    } catch (err) {
-        console.log(err)
-        res.status(500).send("Authentication check failed")
-    }
-}
-
-// For the JS-driven JSON/text endpoints (/label-count, /extract): their
-// client-side code already knows how to show *that route's own* error
-// format on a non-OK response, so failing auth here answers in the same
-// shape instead of redirecting — a redirect would just hand fetch() an HTML
-// login page to parse as JSON/text, which would break silently.
-async function requireAuthApi(req, res, next) {
-    try {
-        var sid = req.cookies && req.cookies.sid
-        var session = await auth.validateSession(sid)
-        if (!session) {
-            res.clearCookie("sid")
-            if (req.path === "/label-count") {
-                return res.status(401).json({ ok: false, error: "Not authenticated — please log in again" })
-            }
-            return res.status(401).send("❌ Not authenticated — please log in again")
-        }
-        req.user = { username: session.username, isAdmin: auth.isAdmin(session.username) }
-        next()
-    } catch (err) {
-        console.log(err)
-        res.status(500).json({ ok: false, error: "Authentication check failed" })
-    }
-}
 
 // ── HELPERS ───────────────────────────────────────────────────────────────────
 
@@ -818,63 +771,8 @@ async function runExtraction(req, res) {
 
 // ── ROUTES ────────────────────────────────────────────────────────────────────
 
-// Public home page — no login required. This is the only page an
-// unauthenticated visitor can reach (besides /login itself).
+// Home — serves karimrach directly, no password
 app.get("/", function(req, res) {
-    res.render("home", {})
-})
-
-// ── AUTH ROUTES ────────────────────────────────────────────────────────────
-app.get("/login", function(req, res) {
-    res.render("login", { error: null })
-})
-
-app.post("/login", async function(req, res) {
-    try {
-        var username = req.body.username
-        var password = req.body.password
-
-        if (!auth.isKnownUser(username) || !auth.checkPassword(password)) {
-            return res.render("login", { error: "Invalid username or password." })
-        }
-
-        var sid = await auth.createSession(username)
-        if (!sid) {
-            return res.render("login", { error: "This account is already logged in elsewhere. Log out there first, or wait for that session to expire." })
-        }
-
-        res.cookie("sid", sid, {
-            httpOnly: true,
-            secure:   process.env.NODE_ENV === "production",
-            sameSite: "lax",
-            maxAge:   auth.SESSION_TTL_SECONDS * 1000
-        })
-        res.redirect("/krimboch")
-    } catch (err) {
-        console.log(err)
-        res.render("login", { error: "Something went wrong — please try again." })
-    }
-})
-
-// Logout — releases the session so the same account can log in again,
-// here or anywhere else.
-async function doLogout(req, res) {
-    try {
-        var sid = req.cookies && req.cookies.sid
-        await auth.destroySession(sid)
-    } catch (err) {
-        console.log(err)
-    }
-    res.clearCookie("sid")
-    res.redirect("/login")
-}
-app.get("/logout", doLogout)
-app.post("/logout", doLogout)
-
-// ── PRIVATE APPLICATION (login required) ──────────────────────────────────
-// Everything that used to live at "/" now lives at "/krimboch" instead —
-// nothing else about it has changed.
-app.get("/krimboch", requireAuthPage, function(req, res) {
     res.render("karimrach", { labels: [], error: null, email: "", password: "", navItems: NAV_ITEMS, activeNav: "extract" })
 })
 
@@ -884,7 +782,7 @@ app.get("/krimboch", requireAuthPage, function(req, res) {
 // account with dozens of labels that alone could take many seconds before the
 // page even rendered). Counts are now fetched lazily, one label at a time, by
 // the /label-count route below whenever the person actually selects a label.
-app.post("/connect", requireAuthPage, async function(req, res) {
+app.post("/connect", async function(req, res) {
     const { email, password } = req.body
     try {
         const client = new ImapFlow({ host: getImapHost(email), port: 993, secure: true, auth: { user: email, pass: password } })
@@ -913,7 +811,7 @@ app.post("/connect", requireAuthPage, async function(req, res) {
 
 // Lightweight on-demand count for a single label (one IMAP STATUS round-trip,
 // not a full SELECT) — called by the UI whenever the label dropdown changes.
-app.post("/label-count", requireAuthApi, async function(req, res) {
+app.post("/label-count", async function(req, res) {
     const { email, password, label } = req.body
     const client = new ImapFlow({ host: getImapHost(email), port: 993, secure: true, auth: { user: email, pass: password } })
     try {
@@ -928,18 +826,24 @@ app.post("/label-count", requireAuthApi, async function(req, res) {
 })
 
 // Extract emails
-app.post("/extract", requireAuthApi, function(req, res) {
+app.post("/extract", function(req, res) {
     runExtraction(req, res)
 })
 
 // Timing — IPs / Offset schedule generator (client-side only)
-app.get("/timing", requireAuthPage, function(req, res) {
+app.get("/timing", function(req, res) {
     res.render("timing", { navItems: NAV_ITEMS, activeNav: "timing" })
 })
 
 // SPF Generator — subdomain-aware SPF record generator (client-side only)
-app.get("/spf", requireAuthPage, function(req, res) {
+app.get("/spf", function(req, res) {
     res.render("spf", { navItems: NAV_ITEMS, activeNav: "spf" })
+})
+
+
+// Logout — just redirect home
+app.get("/logout", function(req, res) {
+    res.redirect("/")
 })
 
 // ── START ─────────────────────────────────────────────────────────────────────
