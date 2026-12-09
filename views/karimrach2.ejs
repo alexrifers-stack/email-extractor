@@ -499,6 +499,17 @@ body.pink-dark .mode-card input:checked + .mode-inner .radio-ring::after { backg
   font-size: 0.71rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
   color: var(--text-2); font-family: 'IBM Plex Mono', monospace;
 }
+.btn-expand-opts {
+  width: 18px; height: 18px; margin-left: 6px; vertical-align: middle;
+  display: inline-grid; place-items: center; cursor: pointer;
+  font: 600 0.7rem 'IBM Plex Mono', monospace; line-height: 1; padding: 0;
+  color: var(--accent); background: var(--accent-dim);
+  border: 1px solid var(--line-bright); border-radius: 5px;
+  transition: transform 0.2s, background 0.15s, color 0.15s;
+}
+.btn-expand-opts:hover { background: var(--accent); color: #fff; }
+body.dm .btn-expand-opts:hover { color: #10182a; }
+.btn-expand-opts.open { transform: rotate(90deg); }
 .btn-add-param {
   display: inline-flex; align-items: center; gap: 5px;
   padding: 5px 12px; border-radius: 99px; font-size: 0.72rem; font-weight: 700;
@@ -1089,7 +1100,7 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
           </div>
           <div class="field-hint" style="margin-top:10px;">
             <i class="bi bi-info-circle" style="font-size:10px;"></i>
-            <span>Keeps the full &lt;html&gt;/&lt;head&gt; markup as-is, stopping at &lt;/head&gt; (body/table HTML is never included). Uncheck to strip the &lt;!DOCTYPE&gt; line and start from &lt;html&gt;</span>
+            <span>Keeps the full &lt;html&gt;/&lt;head&gt; markup as-is, stopping at &lt;/head&gt; (body/table HTML is never included). Uncheck to strip the &lt;!DOCTYPE&gt; line and start from &lt;html&gt;<button type="button" class="btn-expand-opts" id="addLinksExpandBtn" aria-expanded="false" aria-controls="addLinksFormatBox" title="Show / hide Add Links options">&gt;</button></span>
           </div>
           <div class="field-hint" style="margin-top:6px;">
             <i class="bi bi-info-circle" style="font-size:10px;"></i>
@@ -1345,7 +1356,16 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
   wireToggle('addSender2Chk', 'senderVal2Input');
   wireToggle('addCc2Chk', 'ccVal2Input');
   // CSS Options: Add Links format select + custom input
-  wireToggle('addLinksChk', 'addLinksFormatBox');
+  (function() {
+    var btn = document.getElementById('addLinksExpandBtn');
+    var box = document.getElementById('addLinksFormatBox');
+    btn.addEventListener('click', function() {
+      var open = box.style.display === 'none';
+      box.style.display = open ? 'block' : 'none';
+      btn.classList.toggle('open', open);
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  })();
   (function() {
     var sel = document.getElementById('addLinksFormatSelect');
     var customInput = document.getElementById('addLinksCustomInput');
