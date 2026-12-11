@@ -24,6 +24,59 @@ function getImapHost(email) {
     return "imap.gmail.com"
 }
 
+
+// ── ACCOUNT CHECKER HELPERS ─────────────────────────────────────────────────
+// Tries to log in to one mailbox and immediately logs back out. Resolves
+// true/false — never throws — so the caller can just collect results.
+// A hard timeout guards against a host that accepts the TCP connection but
+// never finishes the IMAP handshake (which would otherwise hang forever).
+function tryImapLogin(email, password, timeoutMs) {
+    return new Promise(function(resolve) {
+        var settled = false
+        var client
+        var timer = setTimeout(function() {
+            if (settled) return
+            settled = true
+            try { client && client.close() } catch (e) {}
+            resolve(false)
+        }, timeoutMs || 15000)
+
+        try {
+            client = new ImapFlow({ host: getImapHost(email), port: 993, secure: true, auth: { user: email, pass: password }, logger: false })
+            client.connect().then(function() {
+                if (settled) return
+                settled = true
+                clearTimeout(timer)
+                client.logout().catch(function() {})
+                resolve(true)
+            }).catch(function() {
+                if (settled) return
+                settled = true
+                clearTimeout(timer)
+                resolve(false)
+            })
+        } catch (e) {
+            if (!settled) { settled = true; clearTimeout(timer); resolve(false) }
+        }
+    })
+}
+
+// Runs async `worker` over `items` with at most `limit` running at once.
+async function runWithConcurrency(items, limit, worker) {
+    var results = new Array(items.length)
+    var next = 0
+    async function runOne() {
+        while (next < items.length) {
+            var i = next++
+            results[i] = await worker(items[i], i)
+        }
+    }
+    var runners = []
+    for (var i = 0; i < Math.min(limit, items.length); i++) runners.push(runOne())
+    await Promise.all(runners)
+    return results
+}
+
 // ── SIDEBAR NAVIGATION ────────────────────────────────────────────────────────
 // Single source of truth for the app's sidebar. Add a new { id, label, href, icon }
 // entry here whenever a new route/tool is introduced, and it will show up in the
@@ -46,6 +99,12 @@ const NAV_ITEMS = [
         label: "SPF Generator",
         href: "/spf",
         icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3.5v5.2c0 4.9-3.4 9.2-8 10.3-4.6-1.1-8-5.4-8-10.3V6.5L12 3Z"/><path d="M9 12l2 2 4-4"/></svg>'
+    },
+    {
+        id: "checker",
+        label: "Account Checker",
+        href: "/checker",
+        icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
     }
 ]
 
@@ -871,6 +930,47 @@ app.get("/spf", function(req, res) {
     res.render("spf", { navItems: NAV_ITEMS, activeNav: "spf" })
 })
 
+
+// Account Checker — paste "email:app password" lines, 30 at a time, and
+// find out which ones are still connectable and which need a fresh app
+// password. Client-side only reads/writes the pasted list; nothing is stored.
+app.get("/checker", function(req, res) {
+    res.render("checker", { navItems: NAV_ITEMS, activeNav: "checker" })
+})
+
+app.post("/checker/check", async function(req, res) {
+    var accounts = Array.isArray(req.body.accounts) ? req.body.accounts : []
+    if (!accounts.length) {
+        return res.status(400).json({ ok: false, error: "No accounts were sent." })
+    }
+    // Cap it so a mistaken paste of thousands of lines can't hang the server.
+    accounts = accounts.slice(0, 500)
+
+    try {
+        var results = await runWithConcurrency(accounts, 5, async function(acc) {
+            var email = String(acc.email || "").trim()
+            var password = acc.password == null ? "" : String(acc.password).trim()
+            if (!email) return null
+            // No password given for this line — nothing to test, so it goes
+            // straight to "not connected" (the person wants a new app password).
+            if (!password) return { email: email, password: null, connected: false }
+            var ok = await tryImapLogin(email, password)
+            return { email: email, password: password, connected: ok }
+        })
+
+        var connected = []
+        var failed = []
+        results.forEach(function(r) {
+            if (!r) return
+            if (r.connected) connected.push({ email: r.email, password: r.password })
+            else failed.push({ email: r.email })
+        })
+
+        res.json({ ok: true, connected: connected, failed: failed })
+    } catch (err) {
+        res.status(500).json({ ok: false, error: "Checking accounts failed." })
+    }
+})
 
 // Logout — just redirect home
 app.get("/logout", function(req, res) {
