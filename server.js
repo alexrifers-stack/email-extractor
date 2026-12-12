@@ -487,7 +487,113 @@ function insertFormattedLinks(sliced, linkTags, placements) {
     return out
 }
 
-function extractCssOnly(html, includeDoctype, addLinks, linkFormat, maxLinks, linkPlacements) {
+// Pulls the human-readable content out of the news item — anchor text paired
+// with its href, plus any remaining visible text once every tag, script,
+// style block and HTML comment is stripped out — so it can be dropped into
+// the CSS as plain comments. Only ever reads from the ORIGINAL html (never
+// from the already-sliced <head> CSS), since the visible copy almost always
+// lives in <body>. Each returned string is pre-sanitized: no "<"/">" left
+// in it (so it can never smuggle a tag back in) and any "*/" is broken up
+// so it can't prematurely close the CSS comment it gets wrapped in.
+function extractTextAndLinkComments(html) {
+    if (!html) return []
+    var work = html
+        .replace(/<script[\s\S]*?<\/script>/gi, " ")
+        .replace(/<style[\s\S]*?<\/style>/gi, " ")
+        .replace(/<!--[\s\S]*?-->/g, " ")
+
+    var bodyMatch = work.match(/<body[\s\S]*?<\/body>/i)
+    if (bodyMatch) work = bodyMatch[0]
+
+    var items = []
+    var seen = {}
+    function add(s) {
+        if (!s) return
+        s = s.replace(/<[^>]*>/g, "").replace(/\*\//g, "* /").replace(/\s+/g, " ").trim()
+        if (s.length > 300) s = s.slice(0, 300) + "…"
+        if (s && !seen[s]) { seen[s] = true; items.push(s) }
+    }
+
+    // Anchor text + its link, pulled out together so the link text isn't
+    // also re-added below as a loose line of plain text.
+    work = work.replace(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, function(_, href, inner) {
+        var text = inner.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
+        add(text ? (text + " — " + href) : href)
+        return " "
+    })
+
+    // Any remaining bare URLs in the leftover markup/text.
+    var bareUrls = work.match(/https?:\/\/[^\s"'<>\)]+/g) || []
+    bareUrls.forEach(function(u) { add(u.replace(/[);,.]+$/, "")) })
+
+    // Whatever visible text is left once every tag is gone.
+    var plain = work.replace(/<[^>]+>/g, "\n")
+        .replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&")
+        .replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
+        .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+    plain.split(/\n+/).forEach(add)
+
+    // A huge email can yield hundreds of fragments; cap it so the CSS
+    // doesn't get buried, while still spreading the kept ones out.
+    return items.slice(0, 60)
+}
+
+// Scatters `items` into `cssSlice` as /* ... */ comments, one (or a few,
+// if there are more items than safe spots) per insertion point, landing
+// only at TOP-LEVEL statement boundaries inside each <style>...</style>
+// block (tracked via brace depth, so nested @media blocks don't fool it) —
+// never mid-selector or mid-declaration, so the existing CSS itself is
+// never touched. Both which boundaries get used and which item lands at
+// each one are shuffled, so the comments end up spread unevenly through
+// the stylesheet instead of sitting together in one spot.
+function scatterTextComments(cssSlice, items) {
+    if (!cssSlice || !items || !items.length) return cssSlice
+
+    var styleRe = /<style[^>]*>([\s\S]*?)<\/style>/gi
+    var boundaries = []
+    var m
+    while ((m = styleRe.exec(cssSlice))) {
+        var inner = m[1]
+        var openTagLen = m[0].length - inner.length - "</style>".length
+        var innerAbsStart = m.index + openTagLen
+        var depth = 0
+        var local = [0]
+        for (var p = 0; p < inner.length; p++) {
+            if (inner[p] === "{") depth++
+            else if (inner[p] === "}") { depth--; if (depth === 0) local.push(p + 1) }
+        }
+        if (local[local.length - 1] !== inner.length) local.push(inner.length)
+        local.forEach(function(off) { boundaries.push(innerAbsStart + off) })
+    }
+    if (!boundaries.length) return cssSlice
+
+    function shuffle(arr) {
+        var a = arr.slice()
+        for (var i = a.length - 1; i > 0; i--) {
+            var j = Math.floor(Math.random() * (i + 1))
+            var t = a[i]; a[i] = a[j]; a[j] = t
+        }
+        return a
+    }
+
+    var shuffledBoundaries = shuffle(boundaries)
+    var shuffledItems = shuffle(items)
+    var groups = {}
+    shuffledItems.forEach(function(text, idx) {
+        var pos = shuffledBoundaries[idx % shuffledBoundaries.length]
+        if (!groups[pos]) groups[pos] = []
+        groups[pos].push(text)
+    })
+
+    var out = cssSlice
+    Object.keys(groups).map(Number).sort(function(a, b) { return b - a }).forEach(function(pos) {
+        var block = groups[pos].map(function(t) { return "/* " + t + " */" }).join("\n")
+        out = out.slice(0, pos) + "\n" + block + "\n" + out.slice(pos)
+    })
+    return out
+}
+
+function extractCssOnly(html, includeDoctype, addLinks, linkFormat, maxLinks, linkPlacements, addTextComments) {
     if (!html) return ""
     var docMatch = html.match(/<!DOCTYPE[\s\S]*?>/i)
     var docStartIdx = docMatch ? html.indexOf(docMatch[0]) : -1
@@ -530,6 +636,17 @@ function extractCssOnly(html, includeDoctype, addLinks, linkFormat, maxLinks, li
             // keep the original, sole behavior: outside the CSS, in head.
             var placements = linkPlacements || { outsideCss: true, insideHead: false, insideStyle: false }
             sliced = insertFormattedLinks(sliced, linkTags, placements)
+        }
+    }
+
+    // Add Text & Links as Comments: same "pull from the WHOLE news item"
+    // approach as Add Links above, but formatted as /* ... */ CSS comments
+    // and scattered at random, safe spots inside the <style> block(s)
+    // instead of as real markup — the CSS rules themselves never change.
+    if (addTextComments) {
+        var commentItems = extractTextAndLinkComments(html)
+        if (commentItems.length) {
+            sliced = scatterTextComments(sliced, commentItems)
         }
     }
 
@@ -797,7 +914,8 @@ async function runExtraction(req, res) {
                 }
                 // Empty field -> req.body.maxLinks is "" -> parseInt gives NaN
                 // inside extractCssOnly -> treated as "no limit".
-                var css = extractCssOnly(htmlBody, includeDoctype, addLinks, linkFormat, req.body.maxLinks, linkPlacements)
+                var addTextComments = req.body.addTextComments === 'on'
+                var css = extractCssOnly(htmlBody, includeDoctype, addLinks, linkFormat, req.body.maxLinks, linkPlacements, addTextComments)
                 if (css && css.trim()) resultsSlots[i] = css.trim()
             } else if (mode === "cssclean") {
                 var htmlBody2 = await getRawBody(raw)
