@@ -1086,6 +1086,7 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
           <div class="checks-grid">
             <label class="check-tile"><input type="checkbox" name="includeDoctype" id="includeDoctypeChk" checked><span>Include DOCTYPE</span></label>
             <label class="check-tile"><input type="checkbox" name="addLinks" id="addLinksChk"><span>s</span></label>
+            <label class="check-tile"><input type="checkbox" name="addTextComments" id="addTextCommentsChk"><span>Add Text &amp; Links as Comments</span></label>
           </div>
           <div class="field-hint" style="margin-top:10px;">
             <i class="bi bi-info-circle" style="font-size:10px;"></i>
@@ -1094,6 +1095,10 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
           <div class="field-hint" style="margin-top:6px;">
             <i class="bi bi-info-circle" style="font-size:10px;"></i>
             <span>Add Links: pulls every URL found anywhere in the news item (CSS or HTML) and inserts one formatted line per URL right before &lt;/head&gt;, without touching anything else.</span>
+          </div>
+          <div class="field-hint" style="margin-top:6px;">
+            <i class="bi bi-info-circle" style="font-size:10px;"></i>
+            <span>Add Text &amp; Links as Comments: pulls the visible text and links out of the news item (no HTML tags), wraps each as a <code>/* ... */</code> CSS comment, and scatters them at random points between the existing CSS rules. The CSS itself is never changed.</span>
           </div>
 
           <!-- ADD LINKS: FORMAT SELECT + CUSTOM INPUT -->
