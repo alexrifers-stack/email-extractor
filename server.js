@@ -684,6 +684,50 @@ function extractCleanCss(html) {
 // equivalent for a filtered subset.
 //
 // Caller is responsible for releasing the returned lock.
+// ── UNIQUE FROM DOMAINS (CSS + Markup) ────────────────────────────────────────
+var UNIQUE_MAX_SCAN = 500
+
+// news.shop.com and mail.shop.com -> shop.com; a.shop.com.ng -> shop.com.ng
+function rootDomain(address) {
+    var host = String(address || "").split("@").pop().toLowerCase().trim().replace(/\.+$/, "")
+    if (!host) return ""
+    var p = host.split(".")
+    if (p.length <= 2) return host
+    var twoPart = p[p.length - 1].length === 2 && /^(com|co|net|org|gov|edu|ac)$/.test(p[p.length - 2])
+    return p.slice(twoPart ? -3 : -2).join(".")
+}
+
+// Walks `selected` (newest first) and returns up to `wanted` results, one per
+// From domain. If an email yields nothing, its domain stays available.
+async function collectUniqueByDomain(client, selected, useUid, wanted, extract) {
+    var domains = new Map()
+    // Headers only first (one cheap round-trip); full source is fetched later
+    for await (const msg of client.fetch(selected, { uid: true, envelope: true }, { uid: useUid })) {
+        var from = msg.envelope && msg.envelope.from && msg.envelope.from[0]
+        domains.set(useUid ? msg.uid : msg.seq, rootDomain(from && from.address))
+    }
+    var pending = selected.map(function(id, pos) { return { id: id, pos: pos, domain: domains.get(id) } })
+        .filter(function(c) { return c.domain })
+    var used = new Set()
+    var found = []
+    while (found.length < wanted && pending.length) {
+        var size = Math.min(wanted - found.length, 10)
+        var batch = [], inBatch = new Set(), rest = []
+        pending.forEach(function(c) {
+            if (used.has(c.domain)) return
+            if (batch.length < size && !inBatch.has(c.domain)) { batch.push(c); inBatch.add(c.domain) }
+            else rest.push(c)
+        })
+        await Promise.all(batch.map(async function(c) {
+            var msg = await client.fetchOne(c.id, { source: true }, { uid: useUid })
+            var out = await extract(msg.source.toString())
+            if (out) { used.add(c.domain); found.push({ pos: c.pos, out: out }) }
+        }))
+        pending = rest
+    }
+    return found.sort(function(a, b) { return a.pos - b.pos }).map(function(f) { return f.out })
+}
+
 async function selectRange(client, label, start, limit, categories, host) {
     var lock = await client.getMailboxLock(label)
     var startNum = parseInt(start)
@@ -800,7 +844,44 @@ async function runExtraction(req, res) {
         const host = getImapHost(email)
         const client = new ImapFlow({ host: host, port: 993, secure: true, auth: { user: email, pass: password } })
         await client.connect()
-        var range = await selectRange(client, label, start, limit, categories, host)
+        async function cssFromRaw(raw) {
+            var htmlBody = await getRawBody(raw)
+            var includeDoctype = req.body.includeDoctype === 'on'
+            var addLinks = req.body.addLinks === 'on'
+            // Either one of the two predefined formats (sent as-is from the
+            // <select>), or — when "Custom Format…" was chosen — whatever
+            // the user typed into the custom input, with "[link]" as the
+            // placeholder to be replaced by each extracted URL.
+            var linkFormat = req.body.addLinksFormat === '__custom__'
+                ? req.body.addLinksCustom
+                : req.body.addLinksFormat
+            // Checkboxes share name="linkPlacement" (same pattern as the
+            // "category" checkboxes above): browsers send one value if a
+            // single box is checked, an array if several are, and omit
+            // the field entirely if none are / it's an older request —
+            // that last case is what falls back to the old default.
+            var linkPlacementRaw = req.body.linkPlacement
+            var linkPlacements
+            if (linkPlacementRaw === undefined) {
+                linkPlacements = { outsideCss: true, insideHead: false, insideStyle: false }
+            } else {
+                var linkPlacementArr = Array.isArray(linkPlacementRaw) ? linkPlacementRaw : [linkPlacementRaw]
+                linkPlacements = {
+                    outsideCss:  linkPlacementArr.indexOf('outsideCss')  !== -1,
+                    insideHead:  linkPlacementArr.indexOf('insideHead')  !== -1,
+                    insideStyle: linkPlacementArr.indexOf('insideStyle') !== -1
+                }
+            }
+            // Empty field -> req.body.maxLinks is "" -> parseInt gives NaN
+            // inside extractCssOnly -> treated as "no limit".
+            var addTextComments = req.body.addTextComments === 'on'
+            var css = extractCssOnly(htmlBody, includeDoctype, addLinks, linkFormat, req.body.maxLinks, linkPlacements, addTextComments)
+            return css ? css.trim() : ""
+        }
+
+        var uniqueDomains = mode === "cssonly" && req.body.uniqueDomains === "on"
+        var wanted = parseInt(limit, 10) || 10
+        var range = await selectRange(client, label, start, uniqueDomains ? UNIQUE_MAX_SCAN : limit, categories, host)
         var lock = range.lock
         var selected = range.selected
         var useUid = range.uid
@@ -830,7 +911,7 @@ async function runExtraction(req, res) {
         // keeps output in the original newest-to-oldest order regardless of
         // which fetch happens to finish first.
         var resultsSlots = new Array(selected.length).fill(null)
-        await Promise.all(selected.map(async function(uid, i) {
+        if (!uniqueDomains) await Promise.all(selected.map(async function(uid, i) {
             var msg = await client.fetchOne(uid, { source: true }, { uid: useUid })
             var raw = msg.source.toString()
             if (mode === "plaintext") {
@@ -885,38 +966,8 @@ async function runExtraction(req, res) {
                 var body = await getRawBody(raw)
                 if (body && body.trim()) resultsSlots[i] = body.trim()
             } else if (mode === "cssonly") {
-                var htmlBody = await getRawBody(raw)
-                var includeDoctype = req.body.includeDoctype === 'on'
-                var addLinks = req.body.addLinks === 'on'
-                // Either one of the two predefined formats (sent as-is from the
-                // <select>), or — when "Custom Format…" was chosen — whatever
-                // the user typed into the custom input, with "[link]" as the
-                // placeholder to be replaced by each extracted URL.
-                var linkFormat = req.body.addLinksFormat === '__custom__'
-                    ? req.body.addLinksCustom
-                    : req.body.addLinksFormat
-                // Checkboxes share name="linkPlacement" (same pattern as the
-                // "category" checkboxes above): browsers send one value if a
-                // single box is checked, an array if several are, and omit
-                // the field entirely if none are / it's an older request —
-                // that last case is what falls back to the old default.
-                var linkPlacementRaw = req.body.linkPlacement
-                var linkPlacements
-                if (linkPlacementRaw === undefined) {
-                    linkPlacements = { outsideCss: true, insideHead: false, insideStyle: false }
-                } else {
-                    var linkPlacementArr = Array.isArray(linkPlacementRaw) ? linkPlacementRaw : [linkPlacementRaw]
-                    linkPlacements = {
-                        outsideCss:  linkPlacementArr.indexOf('outsideCss')  !== -1,
-                        insideHead:  linkPlacementArr.indexOf('insideHead')  !== -1,
-                        insideStyle: linkPlacementArr.indexOf('insideStyle') !== -1
-                    }
-                }
-                // Empty field -> req.body.maxLinks is "" -> parseInt gives NaN
-                // inside extractCssOnly -> treated as "no limit".
-                var addTextComments = req.body.addTextComments === 'on'
-                var css = extractCssOnly(htmlBody, includeDoctype, addLinks, linkFormat, req.body.maxLinks, linkPlacements, addTextComments)
-                if (css && css.trim()) resultsSlots[i] = css.trim()
+                var cssResult = await cssFromRaw(raw)
+                if (cssResult) resultsSlots[i] = cssResult
             } else if (mode === "cssclean") {
                 var htmlBody2 = await getRawBody(raw)
                 var cleanCss = extractCleanCss(htmlBody2)
@@ -934,7 +985,12 @@ async function runExtraction(req, res) {
                 if (receivedLines.length) resultsSlots[i] = receivedLines.join("\n")
             }
         }))
-        results = resultsSlots.filter(function(r) { return r !== null && r !== undefined })
+        if (uniqueDomains) {
+            results = await collectUniqueByDomain(client, selected, useUid, wanted, cssFromRaw)
+            res.setHeader("X-Unique-Found", results.length + "/" + wanted + "/" + selected.length)
+        } else {
+            results = resultsSlots.filter(function(r) { return r !== null && r !== undefined })
+        }
         lock.release()
         await client.logout()
         if (!results.length) throw new Error("No emails found")
