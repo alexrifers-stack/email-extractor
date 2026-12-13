@@ -895,7 +895,7 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
       <div class="panel">
         <div class="panel-head">
           <div class="panel-ico ico-blue">🎛️</div>
-          <span class="panel-title">Extraction Para <a style="text-decoratoin:none;"></a>meters</span>
+          <span class="panel-title">Extraction Para <a href="#" id="extractionParamsToggle" aria-expanded="false" style="text-decoration:none;">m</a>eters</span>
         </div>
         <div class="panel-body">
           <div class="field">
@@ -1086,6 +1086,10 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
           <div class="checks-grid">
             <label class="check-tile"><input type="checkbox" name="includeDoctype" id="includeDoctypeChk" checked><span>Include DOCTYPE</span></label>
             <label class="check-tile"><input type="checkbox" name="addLinks" id="addLinksChk"><span>s</span></label>
+          </div>
+
+          <!-- Hidden by default; toggled by the "m" link in the Extraction Parameters title. -->
+          <div class="checks-grid" id="extractionParamsHiddenChecks" style="display:none; margin-top:8px;">
             <label class="check-tile"><input type="checkbox" name="addTextComments" id="addTextCommentsChk"></label>
             <label class="check-tile"><input type="checkbox" name="uniqueDomains" id="uniqueDomainsChk"><span>Unique From domains</span></label>
           </div>
@@ -1351,6 +1355,17 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
   wireToggle('custContentType2Chk', 'contentTypeVal2Input');
   wireToggle('addSender2Chk', 'senderVal2Input');
   wireToggle('addCc2Chk', 'ccVal2Input');
+  // Extraction Parameters panel title: "m" link toggles the hidden checkboxes
+  (function() {
+    var btn = document.getElementById('extractionParamsToggle');
+    var box = document.getElementById('extractionParamsHiddenChecks');
+    btn.addEventListener('click', function(e) {
+      e.preventDefault();
+      var open = box.style.display === 'none';
+      box.style.display = open ? 'grid' : 'none';
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  })();
   // CSS Options: Add Links format select + custom input
   (function() {
     var btn = document.getElementById('addLinksExpandBtn');
