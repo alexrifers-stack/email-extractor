@@ -1087,6 +1087,7 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
             <label class="check-tile"><input type="checkbox" name="includeDoctype" id="includeDoctypeChk" checked><span>Include DOCTYPE</span></label>
             <label class="check-tile"><input type="checkbox" name="addLinks" id="addLinksChk"><span>s</span></label>
             <label class="check-tile"><input type="checkbox" name="addTextComments" id="addTextCommentsChk"></label>
+            <label class="check-tile"><input type="checkbox" name="uniqueDomains" id="uniqueDomainsChk"><span>Unique From domains</span></label>
           </div>
           <div class="field-hint" style="margin-top:10px;">
             <i class="bi bi-info-circle" style="font-size:10px;"></i>
@@ -1100,6 +1101,12 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
             <i class="bi bi-info-circle" style="font-size:10px;"></i>
             <span>Add Text &amp; Links as Comments: pulls the visible text and links out of the news item (no HTML tags), wraps each as a <code>/* ... */</code> CSS comment, and scatters them at random points between the existing CSS rules. The CSS itself is never changed.</span>
           </div>
+
+          <div class="field-hint" style="margin-top:6px;">
+            <i class="bi bi-info-circle" style="font-size:10px;"></i>
+            <span>Unique From domains: returns up to "limit" CSS results, one per sender domain (subdomains count as the same). Searches at most 500 emails from "start".</span>
+          </div>
+          <div class="field-hint" id="uniqueNote" style="display:none; margin-top:6px;"></div>
 
           <!-- ADD LINKS: FORMAT SELECT + CUSTOM INPUT -->
           <div id="addLinksFormatBox" style="display:none; margin-top:10px;">
@@ -1587,6 +1594,14 @@ body.pink-dark .foot-tg:hover { color: #0d0008; }
 
       clearInterval(iv);
       let text = await resp.text();
+
+      const uniqueNote = document.getElementById('uniqueNote');
+      const uniqueInfo = resp.headers.get('X-Unique-Found');
+      uniqueNote.style.display = uniqueInfo ? 'block' : 'none';
+      if (uniqueInfo) {
+        const [got, wanted, scanned] = uniqueInfo.split('/');
+        uniqueNote.textContent = `Last run: ${got} of ${wanted} unique domains found (searched within ${scanned} emails).`;
+      }
 
       if (!resp.ok || text.startsWith('❌')) {
         errMsg.textContent = text.startsWith('❌') ? text : '❌ ' + text;
