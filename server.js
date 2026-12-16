@@ -443,6 +443,13 @@ function extractAllLinks(html) {
     return out
 }
 
+// Full host of a URL, without scheme, port or path:
+// https://img.news.shop.com/a.png?id=5 -> img.news.shop.com
+function linkDomain(url) {
+    var host = url.replace(/^https?:\/\//i, "").split(/[\/?#&;,"'\\{}]/)[0]
+    return host.split("@").pop().replace(/:\d*$/, "").replace(/\.+$/, "")
+}
+
 // Injects the already-formatted, already-joined `linkTags` block into
 // `sliced` at every location whose flag is true in `placements`:
 //   outsideCss  -> right before </head>, after everything else, including
@@ -630,7 +637,9 @@ function extractCssOnly(html, includeDoctype, addLinks, linkFormat, maxLinks, li
             // format was supplied (keeps old behavior/requests working as-is).
             var fmt = (linkFormat && linkFormat.trim()) ? linkFormat : '<link href="[link]" rel="stylesheet" type="text/css" />'
             var linkTags = links.map(function(u) {
-                return fmt.split('[link]').join(u)
+                return fmt.replace(/\[(link|domain)\]/g, function(_, tag) {
+                    return tag === 'link' ? u : linkDomain(u)
+                })
             }).join("\n")
             // No placement info supplied at all (e.g. an older request) ->
             // keep the original, sole behavior: outside the CSS, in head.
